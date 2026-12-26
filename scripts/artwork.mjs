@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { LOGO, TRUCK } from '../src/ui/logo.ts'
+import { ICON, LOGO } from '../src/ui/logo.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const URL_ = process.argv[2] ?? process.env.ARTWORK_URL ?? 'http://127.0.0.1:5173/'
@@ -49,15 +49,17 @@ const shot = async (file, format = 'png', quality) => writeFileSync(join(OUT, fi
 const page = (html, ...size) => open('data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64'), ...size)
 await send('Runtime.enable'); await send('Page.enable')
 
-// 1. Icons: the truck on the brand background, square and full-bleed (iOS and Android apply their own corner masks).
+const face = `@font-face{font-family:Barlow;font-weight:900;font-style:italic;src:url(data:font/woff2;base64,${readFileSync(join(ROOT, 'node_modules/@fontsource/barlow/files/barlow-latin-900-italic.woff2')).toString('base64')})}`
+
+// 1. Icons: the truck carrying the 2, on the brand background, square and full-bleed (iOS and Android apply their own corner masks).
 for (const [file, size, fill] of [['favicon-32', 32, 0.94], ['apple-touch-icon', 180, 0.76], ['icon-192', 192, 0.76], ['icon-512', 512, 0.76]]) {
-  await page(`<body style="margin:0;background:${BG};display:grid;place-items:center;height:100vh"><svg style="width:${fill * 100}%" viewBox="0 -20 256 196">${TRUCK}</svg>`, size, size)
+  await page(`<style>${face}</style><body style="margin:0;background:${BG};display:grid;place-items:center;height:100vh"><svg style="width:${fill * 100}%" viewBox="0 -62 256 238">${ICON}</svg>`, size, size)
+  await sleep(200) // the font
   await shot(`ui/${file}.png`)
 }
 
 // 2. Logo: the title lockup, on its own and transparent.
-const font = readFileSync(join(ROOT, 'node_modules/@fontsource/barlow/files/barlow-latin-900-italic.woff2')).toString('base64')
-await page(`<style>@font-face{font-family:Barlow;font-weight:900;font-style:italic;src:url(data:font/woff2;base64,${font})}body{margin:0}svg{display:block;width:100vw}</style>${LOGO}`, 1500, 810, true)
+await page(`<style>${face}body{margin:0}svg{display:block;width:100vw}</style>${LOGO}`, 1500, 810, true)
 await run('document.fonts.ready.then(() => document.fonts.size)')
 await sleep(200)
 await shot('ui/logo.webp', 'webp', 90)
@@ -74,7 +76,7 @@ await run(`(() => {
   game.renderer.setAnimationLoop(null)
   game.ratio = 2; game.resize() // twice the size, for smooth edges
   let now = performance.now(); performance.now = () => now
-  const s = game.run, v = s.vehicle, R = s.level.road, i = 95
+  const s = game.run, v = s.vehicle, R = s.level.road, i = 92 // ends just short of where a dirt road joins from the left
   game.mood(1); s.level.road.length && v.reset(R[i].x, R[i].z, Math.atan2(R[i + 1].x - R[i].x, R[i + 1].z - R[i].z))
   v.velocity.set(Math.sin(v.yaw) * 12, 0, Math.cos(v.yaw) * 12); game.boxes(5)
   game.bot = { input: () => { const p = v.position; let k = 0; for (let j = 0; j < R.length; j++) if (Math.hypot(R[j].x - p.x, R[j].z - p.z) < Math.hypot(R[k].x - p.x, R[k].z - p.z)) k = j; const a = R[Math.min(R.length - 1, k + 6)], e = Math.atan2(Math.sin(Math.atan2(a.x - p.x, a.z - p.z) - v.yaw), Math.cos(Math.atan2(a.x - p.x, a.z - p.z) - v.yaw)); return { steer: Math.max(-1, Math.min(1, -e * 1.8)), throttle: v.speed < 12 ? 1 : 0, brake: 0, handbrake: 0 } } }
