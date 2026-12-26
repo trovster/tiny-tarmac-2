@@ -1,0 +1,12 @@
+{
+  "name": "Tiny Tarmac 2",
+  "short_name": "Tiny Tarmac 2",
+  "description": "Off the road, onto the dust.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#3a2a1e",
+  "theme_color": "#3a2a1e",
+  "icons": []
+}
