@@ -53,7 +53,7 @@ const face = `@font-face{font-family:Barlow;font-weight:900;font-style:italic;sr
 
 // 1. Icons: the truck carrying the 2, on the brand background, square and full-bleed (iOS and Android apply their own corner masks).
 for (const [file, size, fill] of [['favicon-32', 32, 0.94], ['apple-touch-icon', 180, 0.76], ['icon-192', 192, 0.76], ['icon-512', 512, 0.76]]) {
-  await page(`<style>${face}</style><body style="margin:0;background:${BG};display:grid;place-items:center;height:100vh"><svg style="width:${fill * 100}%" viewBox="0 -62 256 238">${ICON}</svg>`, size, size)
+  await page(`<style>${face}</style><body style="margin:0;background:${BG};display:grid;place-items:center;height:100vh"><svg style="width:${fill * 100}%" viewBox="0 -20 256 196">${ICON}</svg>`, size, size)
   await sleep(200) // the font
   await shot(`ui/${file}.png`)
 }

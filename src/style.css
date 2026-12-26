@@ -126,15 +126,23 @@ dl div { display: flex; justify-content: space-between; gap: 1em; padding: .38em
 dd { margin: 0; text-align: right; }
 mark { background: var(--yellow); color: var(--ink); padding: 0 .4em; }
 
+/* Five cards side by side on a phone. The name's line stays as tall as in Tiny Tarmac, so the logo is in the same place in both games. */
+@media (max-width: 960px) and (orientation: landscape) {
+  .levels { align-self: stretch; margin-right: var(--r); }
+  .level { flex: 1 1 0; min-width: 0; max-width: 150px; padding-inline: 1.1em .8em; }
+  .level b { font-size: 1.35em; line-height: 1.296; white-space: nowrap; }
+  .level:disabled small { display: none; }
+}
 @media (max-aspect-ratio: 1/1) {
   .title { justify-content: space-between; align-items: center; padding: calc(var(--gap) + var(--t) + 58px) var(--gap) calc(4vh + var(--b)); }
   .title::before { mask: linear-gradient(#000 0, #0009 16%, transparent 40%); -webkit-mask: linear-gradient(#000 0, #0009 16%, transparent 40%); }
   .lockup { width: min(92vw, 620px); }
   .levels { flex-direction: column; width: min(86vw, 420px); margin-top: auto; }
-  .level { grid-template-columns: 1fr auto; font-size: 16px; align-items: center; }
+  .level { grid-template-columns: 1fr auto; font-size: clamp(11px, calc((100dvh - 325px) / 21.5), 16px); align-items: center; } /* all five fit under the logo */
   .level .stars, .level .lock { grid-area: 1 / 2 / 3 / 3; }
   .time { left: calc(var(--gap) + var(--l)); translate: 0; top: calc(var(--gap) + var(--t) + clamp(40px, 8.4vmin, 74px)); }
   .toast { top: calc(var(--gap) * 2 + var(--t) + clamp(84px, 18vmin, 150px)); }
 }
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) { .levels { gap: 5px; } .level { padding-block: .4em .55em; } }
 @media (max-height: 480px) and (orientation: landscape) { .keys { display: none; } .lockup { width: min(46vw, 104vh); } .level { font-size: 13px; } .sheet > div { width: min(92vw, 560px); gap: 7px; padding: 12px 22px; } .won i { font-size: 30px; } .big { min-height: 40px; } dl { grid-template-columns: 1fr 1fr; column-gap: 26px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

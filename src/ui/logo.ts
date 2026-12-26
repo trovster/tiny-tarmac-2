@@ -12,13 +12,13 @@ const truck = (load: string) => `
     <path fill="#fff" stroke-width="5" d="M234 108h12v16h-12z"/><path fill="none" stroke-width="5" d="M8 131h142"/>
     <circle cx="48" cy="148" r="24" fill="#2f3138"/><circle cx="196" cy="148" r="24" fill="#2f3138"/><circle cx="48" cy="148" r="8" fill="#f3ead6"/><circle cx="196" cy="148" r="8" fill="#f3ead6"/>
   </g>`
-const GLYPH = `x="918" y="196" text-anchor="middle" ${FONT} font-size="190" stroke-linejoin="round"`
+const GLYPH = `x="912" y="196" text-anchor="middle" ${FONT} font-size="150" stroke-linejoin="round"`
 /** The yellow 2, and the white border that goes behind it. */
-const TWO = `<circle cx="923" cy="107" r="13" stroke="none" fill="#26272d"/><text ${GLYPH} fill="#ffbe3d" stroke="#26272d" stroke-width="16" paint-order="stroke">2</text>`
+const TWO = `<circle cx="916" cy="126" r="10" stroke="none" fill="#26272d"/><text ${GLYPH} fill="#ffbe3d" stroke="#26272d" stroke-width="16" paint-order="stroke">2</text>`
 const BORDER = `<text ${GLYPH} fill="#fff" stroke="#fff" stroke-width="50">2</text>`
-/** The app icons: the truck carrying the 2, about 250 × 238, from y = -62. */
-export const ICON = truck(`<g transform="translate(-790 -96) scale(.95)">${BORDER}${TWO}</g>`)
-/** The title lockup: road-sign slabs, the truck, and a big yellow 2. */
+/** The app icons: the truck carrying the 2, about 250 × 196, from y = -20: the truck is where Tiny Tarmac's icon has it. */
+export const ICON = truck(`<g transform="translate(-722 -75) scale(.88)">${BORDER}${TWO}</g>`)
+/** The title lockup: road-sign slabs, the truck, and a yellow 2. All but the 2 and the tagline is where Tiny Tarmac's logo has it. */
 export const LOGO = `<svg class="logo-art" viewBox="0 -20 1000 540" role="img" aria-label="Tiny Tarmac 2">
   <g transform="rotate(-3 500 250)">
     <g fill="#fff" stroke="#fff" stroke-width="34" stroke-linejoin="round"><path d="M78 66h432l-22 146H56zM52 200h922l-34 224H18z"/><g transform="translate(560 27)"><path d="M2 40 30-12h70l54 50 50-2 46 66v60H4z"/></g>${BORDER}</g>
