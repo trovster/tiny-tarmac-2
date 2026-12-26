@@ -49,6 +49,8 @@ export interface Level {
   /** For the bot: down the main road, round every delivery loop. */
   route: Point[]
   cacti: Post[]
+  /** Cones at the end of every dead end, and where the road is up. Soft: they go over at a touch. */
+  cones: Post[]
 }
 const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 } // Park-Miller
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -82,6 +84,17 @@ const slice = (pts: Point[], from: number, to: number) => {
   for (let i = 1; i < pts.length; i++) { d += dist(pts[i - 1], pts[i]); if (d > from && d < to) out.push(pts[i]) }
   out.push(along(pts, to))
   return out.map(({ x, z }) => ({ x, z }))
+}
+
+/** How far the bot keeps to the driver's left of the middle of the road (m), so that oncoming traffic, in the other lane, doesn't stop for it. */
+export const LANE = 1.8
+/** A stretch of road moved over to the left lane, easing back to the middle at both ends, where it meets a delivery loop. */
+function keepLeft(pts: Point[]): Point[] {
+  const at = pts.reduce<number[]>((a, p, i) => (a.push(i ? a[i - 1] + dist(pts[i - 1], p) : 0), a), []), end = at[at.length - 1]
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], yaw = Math.atan2(b.x - a.x, b.z - a.z), off = LANE * Math.min(1, at[i] / 15, (end - at[i]) / 15)
+    return { x: p.x + Math.cos(yaw) * off, z: p.z - Math.sin(yaw) * off }
+  })
 }
 
 /** Closest point of a line to (x, z). */
@@ -137,9 +150,9 @@ export function buildLevel(def: LevelDef): Level {
     stops.push({ ...stop, place: kind, yaw, at: middle, door: { x: stop.x + ox * 7.4, z: stop.z + oz * 7.4 } })
     solid(kind, middle, yaw, 1)
     tracks.push({ role: 'loop', kind: 'dirt', width: 5.6, pts })
-    route.push(...slice(road, at, d), ...pts); at = d + LOOP
+    route.push(...keepLeft(slice(road, at, d)), ...pts); at = d + LOOP
   }
-  route.push(...slice(road, at, total - 4))
+  route.push(...keepLeft(slice(road, at, total - 4)))
   // Shortcuts leave the road and join it again further on, bowing out to one side.
   for (const [f0, f1, bow] of def.cuts) {
     const p = along(road, f0 * total), q = along(road, f1 * total), l = dist(p, q), nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l
@@ -206,26 +219,37 @@ export function buildLevel(def: LevelDef): Level {
     const a = along(road, d), p = { x: a.x + Math.cos(a.yaw) * 8.6, z: a.z - Math.sin(a.yaw) * 8.6 }
     if (clear(p, 1.2)) { poles.push(p); wall(p.x, p.z, p.x, p.z, 0.25) }
   }
+  // Cones: along both edges of every dead end, and a few lane closures on the main road. Their own random numbers, so the scenery stays where it was.
+  const cones: Post[] = [], cone = (p: Point) => cones.push({ ...p, r: 0.3, dx: 0, dz: 0, down: false, wobble: 0, soft: true })
+  for (const t of tracks) if (t.shut) for (let k = 0; k < 4; k++) for (const side of [-1, 1]) { const a = along(t.pts, length(t.pts) - 13 - k * 4.4); cone({ x: a.x + Math.cos(a.yaw) * side * 2.3, z: a.z - Math.sin(a.yaw) * side * 2.3 }) } // along the track, however it bends
+  const works = seeded(def.seed * 13 + 5), roadworks: number[] = []
+  for (let tries = 0; roadworks.length < 3 && tries < 200; tries++) {
+    const d = 90 + works() * (total - 190), side = works() < 0.5 ? -1 : 1
+    const free = [0, 8, 16, 24, 32].every(k => { const a = along(road, d + k); return tracks.every(t => t.role === 'road' || closest(t.pts, a.x, a.z).d - t.width / 2 > 6) && (!river.length || closest(river, a.x, a.z).d > 14) && (!rail.length || closest(rail, a.x, a.z).d > 8) && poles.every(q => dist(q, a) > 8) })
+    if (!free || roadworks.some(r => Math.abs(r - d) < 80)) continue
+    roadworks.push(d)
+    ;[3.8, 3.1, 2.4, 1.8, 1.8, 1.8, 1.8].forEach((off, i) => { const a = along(road, d + i * 3.5); cone({ x: a.x + Math.cos(a.yaw) * off * side, z: a.z - Math.sin(a.yaw) * off * side }) })
+  }
   const scatter = (n: number, ok: (p: Point) => boolean) => { const out: Point[] = []; for (let tries = 0; out.length < n && tries < n * 30; tries++) { const p = { x: pick(-X + 12, X - 12), z: pick(-Z + 12, Z - 12) }; if (ok(p)) out.push(p) } return out }
   for (const p of scatter(def.rocks, p => clear(p, 6))) rock(p.x, p.z, 1.2 + next() * 2)
   const cacti = scatter(def.cacti, p => clear(p, 2.6)).map(p => ({ ...p, r: 0.4, dx: 0, dz: 0, down: false, wobble: 0 }))
-  return { def, tracks, road, stops, sites, signs, start: { x: DEPOT_X, z: z0, yaw: Math.PI / 2 }, rocks, walls, poles, river, parapets, rail, route, cacti }
+  return { def, tracks, road, stops, sites, signs, start: { x: DEPOT_X, z: z0, yaw: Math.PI / 2 }, rocks, walls, poles, river, parapets, rail, route, cacti, cones }
 }
 
 /** The desert as the truck feels it, and the tracks across it. */
 export class Terrain implements Ground {
   readonly level: Level
-  /** Walls that move, if anything ever does. */
+  /** Walls that move: the other vehicles. */
   movers: Wall[] = []
   private boxes: { track: Track; x0: number; x1: number; z0: number; z1: number }[]
   private posts: Post[]
   constructor(level: Level) {
-    this.level = level; this.posts = [...level.cacti, ...level.signs]
+    this.level = level; this.posts = [...level.cacti, ...level.signs, ...level.cones]
     this.boxes = level.tracks.map(track => { const xs = track.pts.map(p => p.x), zs = track.pts.map(p => p.z); return { track, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) } })
   }
   heightAt() { return 0 }
   postsNear(x: number, z: number) { return this.posts.filter(c => !c.down && Math.abs(c.x - x) < 7 && Math.abs(c.z - z) < 7) }
-  wallsNear(x: number, z: number) { return this.level.walls.filter(w => { const m = 5 + w.r; return x > Math.min(w.x0, w.x1) - m && x < Math.max(w.x0, w.x1) + m && z > Math.min(w.z0, w.z1) - m && z < Math.max(w.z0, w.z1) + m }) }
+  wallsNear(x: number, z: number) { return [...this.level.walls, ...this.movers].filter(w => { const m = 5 + w.r; return x > Math.min(w.x0, w.x1) - m && x < Math.max(w.x0, w.x1) + m && z > Math.min(w.z0, w.z1) - m && z < Math.max(w.z0, w.z1) + m }) }
   /** The nearest track, how far off it is and where. */
   nearest(x: number, z: number) {
     let best = { d: Infinity, x: 0, z: 0, track: this.level.tracks[0] }

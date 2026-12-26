@@ -8,15 +8,16 @@ The sequel to [Tiny Tarmac](https://github.com/trovster/tiny-tarmac), out of tow
 
 Play it at https://tiny-tarmac-2.games.trovster.com
 
-## How to play
-
 - **Follow the arrow** to the next delivery. It points straight at the place, so the way there is up to you. Signposts mark the dirt tracks that lead to one. Drive into the yellow ring and stop: a package hops off.
 - **Tarmac** is fast and grippy, **dirt** is looser and slower, **sand** drags. In the snow nothing grips.
 - **A hard knock** throws the top package onto the nearest track. The arrow points you back to it.
-- **Mind what you hit.** A cactus or a tree is £50, because the truck needs fixing. A signpost is £100, which you owe the owner. Crash into a telegraph pole and the council bills you £200, on top of the package you lose.
+- **Mind what you hit.** A cone is £5, a cactus or a tree is £50 because the truck needs fixing, and a signpost is £100: pay the owner. Crash into a telegraph pole and the council bills you £200, on top of the package you lose.
+- **Keep an eye on the road.** The odd pickup, camper or tanker comes the other way. Give them room: they stop for you, but they won't get out of your way.
 - **Lost?** The arrow keeps pointing at the delivery, however far you are from a track.
-- Three stars a level: finish, beat the bot's time, and drop nothing.
-- Five levels, each with its own road and its own places to deliver to: Dust Road (over a river and a railway), Mesa Run (in and out of the mesas), Canyon Pass (switchbacks and three bridges), Night Haul (a figure of eight round a dry lake, and over a river twice) and Christmas (a spiral in to a giant tree). Finish one to open the next (`?unlock` opens them all while developing, `?level=3` starts one).
+
+Three stars a level: finish, beat the bot's time, and drop nothing. There are five levels, each with its own road and its own places to deliver to: Dust Road (over a river and a railway), Mesa Run (in and out of the mesas), Canyon Pass (switchbacks and three bridges), Night Haul (a figure of eight round a dry lake, and over a river twice) and Christmas (a spiral in to a giant tree). Finish one to open the next (`?unlock` opens them all while developing, `?level=3` starts one).
+
+## Controls
 
 | | Keyboard | Touch |
 | --- | --- | --- |
@@ -30,7 +31,7 @@ Play it at https://tiny-tarmac-2.games.trovster.com
 
 It plays on iPhones, iPads and desktops, and works offline once it has loaded.
 
-## Develop
+## Development
 
 ```bash
 npm install

@@ -1,4 +1,4 @@
-import { clamp } from './Vehicle'
+import { apart, clamp } from './Vehicle'
 import type { DriveInput } from './Vehicle'
 import type { Run } from './Run'
 import { BAY } from '../world/Terrain'
@@ -26,6 +26,12 @@ export class Bot {
     let want = clamp(15 - turn * 18, 6.5, 14)
     const stop = stops[this.run.stop]
     if (stop) { const d = Math.hypot(stop.x - p.x, stop.z - p.z); if (d < 38) want = Math.min(want, d < BAY - 1.5 ? 0 : Math.max(2.2, (d - 4) * 0.55)) }
+    // Another vehicle in the way, within braking distance? It keeps to its own lane, so oncoming traffic isn't, but a delivery loop on the other side crosses theirs.
+    // One that has stopped for the bot is waited for only a moment: someone has to go first.
+    for (let j = this.at, d = 0; j < route.length - 1 && d < 6 + v.speed * 1.1; j++) {
+      const q = route[j]; d = Math.hypot(q.x - p.x, q.z - p.z)
+      if (d > 3 && this.run.traffic.movers.some(m => (m.v > 0.5 || m.blocked < 1) && apart(q.x, q.z, q.x, q.z, m.wall) < 1.7)) { want = Math.min(want, Math.sqrt(8 * Math.max(0, d - 6))); break }
+    }
     const speed = v.signedSpeed
     this.out.steer = clamp(-err * 1.8, -1, 1)
     this.out.throttle = speed < want ? 1 : 0

@@ -115,6 +115,37 @@ class Cacti {
     })
   }
 }
+/** Traffic cones: they go over at a touch and slide off, so they are drawn one at a time, only near enough to be seen. */
+class Cones {
+  readonly mesh: InstancedMesh
+  private posts: Post[]
+  private state: { tilt: number; speed: number; slide: number }[]
+  constructor(posts: Post[], material: Material) {
+    this.posts = posts
+    this.state = posts.map(() => ({ tilt: 0, speed: 0, slide: 0 }))
+    const c = new Batch().box(0x2f3138, 0.74, 0.08, 0.74).cylinder(0xf07a22, 0.28, 0.4, { y: 0.08 }, 9, 0.2).cylinder(0xf6f1e4, 0.21, 0.24, { y: 0.44 }, 9, 0.15).cylinder(0xf07a22, 0.15, 0.3, { y: 0.66 }, 9, 0.06)
+    this.mesh = new InstancedMesh(c.geometry(), material, Math.max(1, posts.length)); this.mesh.castShadow = true; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+  }
+  update(dt: number, focus: Point, reach: number) {
+    let n = 0
+    this.posts.forEach((p, i) => {
+      const t = this.state[i]
+      if (p.down) { // over it goes, with one bounce, and a slide the way the truck was heading
+        t.slide = Math.min(1, t.slide + dt * 1.6)
+        if (t.tilt < 1.5 || t.speed < 0) {
+          t.speed += (5 + 16 * Math.sin(Math.min(1.5, t.tilt))) * dt * 2.5; t.tilt += t.speed * dt
+          if (t.tilt > 1.5) { t.tilt = 1.5; t.speed = t.speed > 2 ? -t.speed * 0.28 : 0 }
+        }
+      } else if (p.wobble) { t.speed += Math.min(3, p.wobble); p.wobble = 0 }
+      else { t.speed += (-t.tilt * 260 - t.speed * 3.2) * dt; t.tilt += t.speed * dt }
+      if (Math.abs(p.x - focus.x) > reach + 8 || Math.abs(p.z - focus.z) > reach + 8) return
+      const far = t.slide * (2 - t.slide) * 3, y = Math.sin(Math.PI * t.slide) * 1.1 + (p.down ? 0.2 * t.slide : 0)
+      const lean = new Quaternion().setFromAxisAngle(v3.set(p.dz, 0, -p.dx).normalize(), p.dx || p.dz ? t.tilt : 0)
+      this.mesh.setMatrixAt(n++, m4.compose(v3.set(p.x + p.dx * far, y, p.z + p.dz * far), lean.multiply(q.setFromEuler(e3.set(0, t.slide * 5, 0))), s3.setScalar(1)))
+    })
+    this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
 const saguaro = (green: Colour, arms: [turn: number, y: number, up: number][]) => {
   const b = new Batch(), column = (r: number, h: number, x: number, y: number, z: number) => {
     b.cylinder(green, r, h, { x, y, z }, 9, r * 0.92).blob(shade(green, 1.12), r * 0.93, { x, y: y + h, z })
@@ -139,6 +170,7 @@ export class Scenery {
   private pools: MeshBasicMaterial[] = []
   private moving: Moving[] = []
   private cacti: Cacti
+  private cones: Cones
   /** The colour of dust off the tracks. */
   readonly dust: number
 
@@ -164,7 +196,6 @@ export class Scenery {
     for (const s of level.sites) MARKS[s.kind](spot(s, s.yaw, s.size))
     for (const { shut } of level.tracks) if (shut) {
       ENDS[shut.kind](spot(shut.at, shut.yaw))
-      for (let k = 0; k < 4; k++) for (const side of [-1, 1]) { const b = kit.solid.put(shut.at, shut.yaw), at = { x: side * 2.3, z: -13 - k * 4.4 }; b.box(0x2f3036, 0.7, 0.06, 0.7, at).cone(0xff7a1c, 0.32, 0.95, at, 8).cylinder(0xffffff, 0.225, 0.2, { ...at, y: 0.42 }, 8, 0.17) }
     }
     this.poles(level.poles, kit)
 
@@ -185,6 +216,7 @@ export class Scenery {
     const green = theme.cactus
     this.cacti = new Cacti(level.cacti, def.snow ? [pine(green, 1), pine(shade(green, 0.86), 1.3), pine(shade(green, 1.15), 0.7)] : [saguaro(green, [[0.3, 1.5, 1.2], [3.5, 1.1, 1.7]]), saguaro(shade(green, 0.92), [[1.8, 1.7, 0.9]]), saguaro(shade(green, 1.08), [[0, 1.2, 1.5], [2.2, 1.9, 0.8], [4.2, 1.5, 1.3]]), saguaro(shade(green, 0.98), [])], paint, rand)
     this.root.add(...this.cacti.meshes)
+    this.cones = new Cones(level.cones, paint); this.root.add(this.cones.mesh)
 
     this.root.add(...kit.ground.meshes(flat(), false), ...kit.solid.meshes(paint), ...kit.glass.meshes(this.glass, false))
     this.lit = kit.lit.meshes(new MeshBasicMaterial({ vertexColors: true }), false); this.root.add(...this.lit)
@@ -331,7 +363,7 @@ export class Scenery {
     this.pools.forEach(p => { p.opacity = night ** 2; p.visible = night > 0 })
     this.glass.color.set(night ? 0x6b5a48 : 0xffffff); this.glass.emissive.set(0xffb04a).multiplyScalar(night)
   }
-  update(dt: number, time: number, focus: Point, reach: number) { for (const f of this.moving) f(time, focus, reach); this.cacti.update(dt, focus, reach) }
+  update(dt: number, time: number, focus: Point, reach: number) { for (const f of this.moving) f(time, focus, reach); this.cacti.update(dt, focus, reach); this.cones.update(dt, focus, reach) }
 }
 
 /** A tuft of stiff grass. */

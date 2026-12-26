@@ -2,6 +2,7 @@ import { BAY, buildLevel, LEVELS, STOPS, Terrain } from '../world/Terrain'
 import type { Level, LevelDef, Point } from '../world/Terrain'
 import { CAPACITY, TUNING, Vehicle } from './Vehicle'
 import type { DriveInput } from './Vehicle'
+import { Traffic } from './Traffic'
 
 export { LEVELS }
 export const KNOCK_SPEED = 4 // a hit harder than this (m/s) throws off the top package
@@ -12,13 +13,14 @@ export const starsFor = (def: LevelDef, time: number, lost: number) => [true, ti
 /** What you pay for hitting, how much (£), and why. */
 export const BILLS = {
   cactus: { cost: 50, why: 'The truck needs fixing' }, // or a tree, in the snow
-  sign: { cost: 100, why: 'You owe the owner' },
+  cone: { cost: 5, why: 'That was a cone' },
+  sign: { cost: 100, why: 'Pay the owner' },
   pole: { cost: 200, why: 'Bill from the council' },
 }
 export type Bill = keyof typeof BILLS
 
 export interface Pack extends Point { id: number; age: number; from?: Point }
-export type RunEvent = { type: 'pickup' | 'drop' | 'done' | 'bump' | 'knock' | 'bill' | 'lost' | 'found'; at: Point; power?: number; pack?: Pack; stop?: number; bill?: Bill }
+export type RunEvent = { type: 'pickup' | 'drop' | 'done' | 'bump' | 'knock' | 'bill' | 'lost' | 'found' | 'honk'; at: Point; power?: number; pack?: Pack; stop?: number; bill?: Bill }
 
 /** One delivery run: the whole game without any drawing. The truck starts with every package aboard. */
 export class Run {
@@ -26,6 +28,8 @@ export class Run {
   readonly level: Level
   readonly terrain: Terrain
   readonly vehicle = new Vehicle()
+  /** Other vehicles, coming the other way down the main road. */
+  readonly traffic: Traffic
   events: RunEvent[] = []
   time = 0
   running = false
@@ -36,7 +40,7 @@ export class Run {
   /** Packages thrown off by hard hits. */
   lost = 0
   /** How many of each thing you have hit and have to pay for. */
-  readonly hits: Record<Bill, number> = { cactus: 0, sign: 0, pole: 0 }
+  readonly hits: Record<Bill, number> = { cactus: 0, cone: 0, sign: 0, pole: 0 }
   /** True once you have been far from every track for a while. */
   astray = false
   private away = 0
@@ -49,6 +53,8 @@ export class Run {
     this.def = def
     this.level = buildLevel(def)
     this.terrain = new Terrain(this.level)
+    this.traffic = new Traffic(def.traffic, this.level.road, def.snow > 0)
+    this.terrain.movers = this.traffic.movers.map(m => m.wall) // the same objects, which move
     const s = this.level.start
     this.vehicle.reset(s.x, s.z, s.yaw)
     this.vehicle.setBoxes(CAPACITY)
@@ -73,12 +79,14 @@ export class Run {
     this.toppled = v.up.y < 0.4 ? this.toppled + dt : 0
     if (this.toppled > 1.5 || !Number.isFinite(v.position.x)) this.recover()
     this.grace -= dt
+    this.traffic.step(dt, v)
+    for (const m of this.traffic.honks) this.emit('honk', { at: { x: m.x, z: m.z } })
     for (const p of this.dropped) p.age += dt
     if (this.done) return
 
     const { wall, hit, bump, felled } = v.events
-    for (const c of felled) this.charge(this.level.signs.some(s => s === c) ? 'sign' : 'cactus', c)
-    if (wall > 1) this.emit('bump', { power: wall })
+    for (const c of felled) this.charge(this.level.signs.some(s => s === c) ? 'sign' : c.soft ? 'cone' : 'cactus', c)
+    if (wall > 1) { this.emit('bump', { power: wall }); for (const m of this.traffic.movers) if (Math.hypot(m.x - v.position.x, m.z - v.position.z) < 8) m.leanSpeed += wall * 0.12 }
     else if (bump > 0.8) this.emit('bump', { power: bump * 0.5 })
     if (wall > KNOCK_SPEED) this.knock(hit && this.level.poles.find(p => p.x === hit.x0 && p.z === hit.z0))
 

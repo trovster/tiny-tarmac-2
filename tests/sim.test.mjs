@@ -177,11 +177,55 @@ test('run: a cactus goes over with a thump, once, and costs a repair but no pack
   for (let t = 0; t < 2; t += DT) { r.step(DT, { ...idle, throttle: 1 }); felled.push(...r.events.splice(0).filter(e => e.type === 'bill' && e.bill === 'cactus' && e.at.x === c.x && e.at.z === c.z)) }
   assert.equal(felled.length, 1); assert(c.down); assert.equal(r.owed, 50 * r.level.cacti.filter(p => p.down).length); assert.equal(r.lost, 0); assert.equal(r.onboard, 5)
 })
-test('run: a signpost goes over too, and you owe its owner, but it costs no package', () => {
+test('cones: eight at the end of every dead end, a few lane closures on the road, and none on anything solid', () => {
+  for (const { def, lv } of LEVELS) {
+    const ends = lv.tracks.filter(t => t.shut).length, works = (lv.cones.length - ends * 8) / 7
+    assert(Number.isInteger(works) && works >= 2, `${def.id}: ${works} lane closures`)
+    for (const c of lv.cones) {
+      assert(c.soft && c.r === 0.3)
+      for (const w of lv.walls) assert(T.closest([{ x: w.x0, z: w.z0 }, { x: w.x1, z: w.z1 }], c.x, c.z).d - w.r > c.r, `${def.id}: a cone on a wall at ${c.x.toFixed(0)},${c.z.toFixed(0)}`)
+    }
+    assert.deepEqual(T.buildLevel(def).cones.map(c => [c.x, c.z]), lv.cones.map(c => [c.x, c.z]), 'always in the same places')
+  }
+})
+test('run: a cone goes over at a touch for £5, hardly slows the truck, and costs no package', () => {
+  const r = new R.Run(T.LEVELS[0]), c = r.level.cones.find(c => r.level.walls.every(w => T.closest([{ x: w.x0, z: w.z0 }, { x: w.x1, z: w.z1 }], c.x, c.z).d - w.r > 12))
+  r.vehicle.reset(c.x, c.z - 9, 0); r.vehicle.velocity.z = 6
+  for (let t = 0; t < 1.5; t += DT) r.step(DT, { ...idle, throttle: 1 })
+  assert(c.down); assert.equal(r.hits.cone, 1); assert.equal(r.owed, 5); assert.equal(r.lost, 0); assert.equal(r.onboard, 5); assert(r.vehicle.speed > 4, 'a cone is not a wall')
+})
+test('traffic: the same vehicles in the same places, every time, in the lane the bot is not in', () => {
+  const [a, b] = [0, 1].map(() => new R.Run(T.LEVELS[2]))
+  for (let t = 0; t < 30; t += DT) { a.step(DT, idle); b.step(DT, idle) }
+  assert.deepEqual(a.traffic.movers.map(m => [m.x, m.z, m.v]), b.traffic.movers.map(m => [m.x, m.z, m.v]))
+  assert(a.traffic.movers.every(m => m.v > 1), 'they drive')
+  for (const { def, lv } of LEVELS) for (const m of new R.Run(def).traffic.movers) { // the driver's left of the way they face is the right of the road
+    const n = T.closest(lv.road, m.x, m.z)
+    assert(Math.abs(n.d - 2.5) < 0.4, `${def.id}: ${m.kind} is ${n.d.toFixed(1)} m off the middle`)
+  }
+})
+test('traffic: a vehicle stops and honks for a truck in its way, without touching it', () => {
+  const r = new R.Run(T.LEVELS[0]), m = r.traffic.movers[0], p = m.path.at(m.s + 14), bumps = [], honks = []
+  place(r, p, m.yaw)
+  for (let t = 0; t < 6; t += DT) { r.step(DT, idle); for (const e of r.events.splice(0)) (e.type === 'honk' ? honks : bumps).push(e) }
+  assert(m.v < 0.1); assert(honks.length >= 1); assert.equal(bumps.length, 0)
+  assert(Math.hypot(m.x - p.x, m.z - p.z) > 6, 'it stopped short of the truck')
+  place(r, r.level.start, 0); for (let t = 0; t < 4; t += DT) r.step(DT, idle)
+  assert(m.v > 5, 'and sets off again')
+})
+test('traffic: at the end of its road a vehicle waits for the truck to go, then comes back in at the other end', () => {
+  const r = new R.Run(T.LEVELS[0]), m = r.traffic.movers[0], end = m.path.length - m.size.length / 2
+  m.s = end; m.place(0); place(r, m.path.at(end - 10), m.yaw)
+  for (let t = 0; t < 3; t += DT) r.step(DT, idle)
+  assert(m.s > end - 1 && m.v === 0, 'waits while the truck is near')
+  place(r, r.level.start, 0); for (let t = 0; t < 1; t += DT) r.step(DT, idle)
+  assert(m.s < 30, `back at the start of its road, not ${m.s.toFixed(0)}`)
+})
+test('run: a signpost goes over too, and you pay its owner, but it costs no package', () => {
   const r = new R.Run(T.LEVELS[0]), [s] = r.level.signs, x = Math.sin(s.yaw), z = Math.cos(s.yaw)
   r.vehicle.reset(s.x - x * 7, s.z - z * 7, s.yaw); r.vehicle.velocity.set(x * 9, 0, z * 9)
   for (let t = 0; t < 1; t += DT) r.step(DT, idle)
-  assert(s.down); assert.equal(r.hits.sign, 1); assert.equal(r.owed, 100); assert.equal(r.lost, 0); assert.equal(r.onboard, 5)
+  assert(s.down); assert.equal(r.hits.sign, 1); assert.equal(r.owed, 100); assert.equal(R.BILLS.sign.why, 'Pay the owner'); assert.equal(r.lost, 0); assert.equal(r.onboard, 5)
 })
 test('run: crashing into a telegraph pole loses a package and brings a bill from the council, every time', () => {
   for (const def of T.LEVELS.filter(l => l.poles)) {
@@ -217,7 +261,8 @@ test('the bot finishes every level in the par time, without dropping a package o
   for (const def of T.LEVELS) {
     const r = new R.Run(def), bot = new Bot(r)
     while (!r.done && r.time < def.par * 2) { r.step(DT, bot.input(DT)); assert(!r.astray, `${def.id}: the bot got lost`) }
-    assert(r.done, `${def.id} not finished`); assert.equal(r.lost, 0); assert.equal(r.owed, 0)
+    assert(r.done, `${def.id} not finished`); assert.equal(r.lost, 0)
+    assert.equal(r.hits.cactus + r.hits.sign + r.hits.pole, 0, `${def.id}: the bot hit more than cones`); assert.equal(r.owed, 5 * r.hits.cone) // it drives straight through the roadworks
     assert(r.time <= def.par && r.time > def.par * 0.9, `${def.id}: par ${def.par} but the bot took ${r.time.toFixed(1)}`)
   }
 })

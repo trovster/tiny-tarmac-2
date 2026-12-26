@@ -1,5 +1,5 @@
 import { Group, Mesh, MeshBasicMaterial, Scene, Vector3, WebGLRenderer } from 'three'
-import { boxMesh, boxSize, Truck, vehicleMood, wrapBoxes } from '../models'
+import { boxMesh, boxSize, TrafficModel, Truck, vehicleMood, wrapBoxes } from '../models'
 import { dispose, Scenery } from '../world/Scenery'
 import { Batch, snow } from '../world/Shapes'
 import { billed, UI, unlocked } from '../ui/UI'
@@ -84,6 +84,7 @@ export class Game {
   private puffs = new Puffs()
   private flights: Flight[] = []
   private dock = new Group()
+  private traffic: TrafficModel[] = []
   private sound?: Sound
   private muted = loadMuted()
   private bot?: Bot
@@ -146,7 +147,9 @@ export class Game {
     this.run = run
     if (this.scenery) { this.scenery.root.removeFromParent(); dispose(this.scenery.root) }
     this.scenery = new Scenery(run.terrain)
-    this.scene.add(this.scenery.root)
+    for (const m of this.traffic) m.root.removeFromParent()
+    this.traffic = run.traffic.movers.map(m => new TrafficModel(m))
+    this.scene.add(this.scenery.root, ...this.traffic.map(m => m.root))
     this.flights.forEach(f => f.mesh.removeFromParent()); this.flights = []
     this.dock.clear(); this.pointers.clear(); this.skids.clear()
     this.shown = run.onboard; this.accumulator = 0; this.ending = 0; this.last = performance.now()
@@ -189,7 +192,7 @@ export class Game {
   }
   private react(e: RunEvent) {
     const { x, z } = e.at, n = this.run.onboard, quiet = this.mode === 'title', near = Math.max(0, 1 - Math.hypot(x - this.run.vehicle.position.x, z - this.run.vehicle.position.z) / 60)
-    if (!quiet && ['bump', 'done'].includes(e.type)) this.sound?.play(e.type as 'bump', e.power, near)
+    if (!quiet && ['bump', 'done', 'honk'].includes(e.type)) this.sound?.play(e.type as 'bump', e.power, near)
     switch (e.type) {
       case 'pickup': {
         const slot = n - 1, size = boxSize(slot)
@@ -214,6 +217,7 @@ export class Game {
         break
       }
       case 'bill':
+        if (e.bill === 'cone') { this.puffs.burst(x, 0.8, z, [0xf07a22, WHITE], 5, 0.2, 5); if (!quiet) { this.view.shake(0.12); this.ui.toast(billed('cone'), true) } break }
         this.puffs.burst(x, 1.2, z, e.bill === 'pole' ? [0x6b4f3a, 0x8a6547] : e.bill === 'sign' ? [WHITE, 0x8a6547] : this.run.def.snow ? [0xf4f8ff, 0x2f6f46] : [0x5f9450, 0x86b56a, 0xe8728f], 14, 0.24, 6)
         if (!quiet) { this.view.shake(0.45); this.sound?.play('knock'); this.ui.toast(billed(e.bill!), true) }
         break
@@ -243,6 +247,7 @@ export class Game {
     this.truck.update(v, this.accumulator / STEP, dt, this.shown, this.time)
     this.beams.position.set(this.truck.root.position.x, 0, this.truck.root.position.z); this.beams.rotation.y = v.yaw
     this.scenery!.update(dt, this.time, this.view.focus, this.view.reach)
+    s.traffic.movers.forEach((m, i) => this.traffic[i].update(m, dt))
     this.skids.update(v)
     this.smoke(dt)
     this.puffs.update(dt)

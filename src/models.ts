@@ -1,6 +1,8 @@
 import { Group, Mesh, MeshBasicMaterial } from 'three'
 import type { BufferGeometry, Object3D } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { KINDS } from './game/Traffic'
+import type { Kind, Mover } from './game/Traffic'
 import { clamp, CAPACITY, TUNING } from './game/Vehicle'
 import type { Vehicle } from './game/Vehicle'
 import { Batch, flat, shade } from './world/Shapes'
@@ -142,5 +144,51 @@ export class Truck {
     })
     ;(this.tail.material as MeshBasicMaterial).color.set(v.reversing ? 0xffffff : v.braking ? 0xff4a3a : 0x7a1d1a)
     ;(this.beacons.material as MeshBasicMaterial).color.setScalar(v.boxes === CAPACITY || v.reversing ? 0.55 + 0.6 * Math.max(0, Math.sin(time * 9)) : 0.6)
+  }
+}
+
+const BODIES: Record<Kind, (b: Batch, colour: number) => void> = {
+  pickup(b, c) { // dusty, with two barrels in the back
+    b.box(DARK, 2.1, 0.4, 5.2, { y: 0.35 }).box(c, 2.4, 0.85, 5.4, { y: 0.5 }).box(CREAM, 0.5, 0.03, 1.7, { y: 1.35, z: 2 })
+    b.taper(GLASS, 2.2, 0.7, 1.9, 1.9, 1.1, { y: 1.35, z: 0.9 }).box(shade(c, 1.12), 1.9, 0.12, 1.1, { y: 2.05, z: 0.9 })
+    for (const s of [-1, 1]) b.box(shade(c, 0.85), 0.12, 0.5, 2.7, { x: s * 1.14, y: 1.35, z: -1.5 })
+    b.box(shade(c, 0.85), 2.4, 0.5, 0.12, { y: 1.35, z: -2.8 }).box(shade(c, 0.85), 2.2, 0.5, 0.12, { y: 1.35, z: -0.12 }).box(DARK, 2.1, 0.04, 2.6, { y: 1.36, z: -1.5 })
+    for (const x of [-0.5, 0.5]) b.cylinder(x < 0 ? 0x3b86d8 : 0xb3271d, 0.38, 0.9, { x, y: 1.38, z: -1.9 }, 10)
+  },
+  camper(b, c) { // a cream box with a stripe, and an air conditioner on the roof
+    b.box(DARK, 2.2, 0.4, 6.6, { y: 0.35 }).box(c, 2.5, 1, 2.1, { y: 0.45, z: 2.35 }).taper(GLASS, 2.3, 0.75, 1.8, 2, 1, { y: 1.45, z: 2.45 })
+    b.box(CREAM, 2.5, 2.1, 4.7, { y: 0.55, z: -1.15 }).box(c, 2.52, 0.45, 4.72, { y: 1.15, z: -1.15 }).box(shade(CREAM, 0.82), 2.3, 0.12, 4.3, { y: 2.65, z: -1.15 }).box(STEEL, 1, 0.3, 1.2, { y: 2.77, z: -0.5 })
+    for (const s of [-1, 1]) for (const z of [-0.2, -2.1]) b.box(GLASS, 0.06, 0.7, 1.2, { x: s * 1.26, y: 1.75, z })
+    b.box(STEEL, 0.1, 1.6, 0.1, { x: 1.1, y: 0.8, z: -3.55 }).box(STEEL, 0.1, 1.6, 0.1, { x: 0.7, y: 0.8, z: -3.55 })
+  },
+  tanker(b, c) {
+    b.box(CREAM, 2.4, 1.6, 1.8, { y: 0.5, z: 3.2 }).taper(GLASS, 2.3, 0.7, 1.6, 2, 1.1, { y: 2.1, z: 3.2 }).box(CREAM, 2.1, 0.14, 1.1, { y: 2.8, z: 3.2 }).box(DARK, 2.2, 0.4, 8.2, { y: 0.5, z: -0.1 })
+    b.cylinder(c, 1.24, 6, { y: 1.9, z: -3.9, rx: Math.PI / 2 }, 14)
+    for (const z of [-3.4, -1.9, -0.4, 1.1]) b.cylinder(shade(c, 0.8), 1.28, 0.14, { y: 1.9, z, rx: Math.PI / 2 }, 14)
+    b.box(shade(c, 0.6), 0.7, 0.12, 5.4, { y: 3.08, z: -0.95 })
+    for (const z of [-2.7, -1.1, 0.4]) b.cylinder(STEEL, 0.3, 0.14, { y: 3.16, z }, 9)
+  },
+}
+/** The other vehicles: oversized like the truck, and they sway too. */
+export class TrafficModel {
+  readonly root = new Group()
+  private body = new Group()
+  private wheels: Mesh[] = []
+  private brakes: Mesh
+  private spin = 0
+  constructor(m: Mover) {
+    const { length, width, axle } = KINDS[m.kind], head = new Batch(), tail = new Batch(), r = m.kind === 'pickup' ? 0.45 : 0.5, g = wheel(r, 0.36, STEEL), b = new Batch()
+    for (const s of [-1, 1]) { head.box(0xffffff, 0.42, 0.24, 0.08, { x: s * (width / 2 - 0.36), y: 0.72, z: length / 2 + 0.02 }); tail.box(0xffffff, 0.34, 0.2, 0.08, { x: s * (width / 2 - 0.3), y: 0.75, z: -length / 2 - 0.02 }) }
+    BODIES[m.kind](b, m.colour)
+    for (const s of [-1, 1]) for (const z of [-axle, axle]) { const w = new Mesh(g, paint); w.position.set(s * (width / 2 - 0.2), r, z); w.castShadow = true; this.wheels.push(w); this.root.add(w) }
+    this.brakes = tail.mesh(lamps.tail.clone(), false)
+    this.body.add(solid(b), head.mesh(lamps.head, false), this.brakes)
+    this.root.add(this.body)
+  }
+  update(m: Mover, dt: number) {
+    this.root.position.set(m.x, 0, m.z); this.root.rotation.y = m.yaw; this.body.rotation.z = -m.lean
+    this.spin += m.v * dt / 0.48
+    for (const w of this.wheels) w.rotation.x = this.spin
+    ;(this.brakes.material as MeshBasicMaterial).color.set(m.v < 0.3 ? 0xff4a3a : 0x7a1d1a)
   }
 }

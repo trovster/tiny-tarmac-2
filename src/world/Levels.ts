@@ -26,6 +26,8 @@ export interface LevelDef {
   sites: [mark: Mark, x: number, z: number, turn?: number, size?: number][]
   river?: XZ[]
   rail?: XZ[]
+  /** How many other vehicles drive the main road, the other way. */
+  traffic: number
   /** Telegraph poles along the road. */
   poles?: boolean
   rocks: number
@@ -38,7 +40,7 @@ export interface LevelDef {
 
 export const LEVELS: LevelDef[] = [
   { // Easy bends through ranch country, over the railway.
-    id: 'dust', name: 'Dust Road', mood: 'noon', seed: 7,
+    traffic: 2, id: 'dust', name: 'Dust Road', mood: 'noon', seed: 7,
     road: [[-280, 60], [-225, 48], [-172, -20], [-110, -105], [-30, -125], [35, -70], [70, 15], [130, 92], [215, 98], [272, 35], [290, -50], [318, -135]],
     stops: [[0.06, 1, 'ranch'], [0.44, -1, 'fuel'], [0.535, 1, 'barn'], [0.82, -1, 'diner'], [0.91, 1, 'motel']],
     cuts: [[0.165, 0.425, -10], [0.6, 0.812, -4]],
@@ -49,7 +51,7 @@ export const LEVELS: LevelDef[] = [
     poles: true, rocks: 110, cacti: 460, snow: 0, par: 125,
   },
   { // A slalom, up one side of a mesa and down the next.
-    id: 'mesa', name: 'Mesa Run', mood: 'dusk', seed: 19,
+    traffic: 2, id: 'mesa', name: 'Mesa Run', mood: 'dusk', seed: 19,
     road: [[-280, -120], [-235, -90], [-222, 20], [-190, 130], [-128, 130], [-100, 20], [-85, -100], [-35, -155], [22, -100], [35, 20], [62, 130], [122, 140], [152, 30], [170, -90], [225, -140], [285, -90], [310, 10]],
     stops: [[0.055, 1, 'trading'], [0.325, 1, 'adobe'], [0.48, 1, 'chapel'], [0.775, -1, 'adobe'], [0.91, -1, 'adobe']],
     cuts: [[0.115, 0.3, 10], [0.555, 0.74, -10]],
@@ -58,7 +60,7 @@ export const LEVELS: LevelDef[] = [
     rocks: 130, cacti: 430, snow: 0, par: 170,
   },
   { // Switchbacks down to the river and over it three times.
-    id: 'canyon', name: 'Canyon Pass', mood: 'canyon', seed: 31,
+    traffic: 3, id: 'canyon', name: 'Canyon Pass', mood: 'canyon', seed: 31,
     road: [[-280, -150], [-200, -172], [-60, -178], [60, -165], [140, -140], [165, -92], [120, -58], [20, -48], [-100, -55], [-180, -28], [-205, 25], [-160, 66], [-50, 70], [80, 62], [185, 72], [245, 118], [310, 150]],
     stops: [[0.075, 1, 'shack'], [0.175, -1, 'mill'], [0.468, -1, 'camp'], [0.785, -1, 'shack'], [0.88, 1, 'mill']],
     cuts: [[0.275, 0.415, 12], [0.51, 0.715, 0]],
@@ -68,7 +70,7 @@ export const LEVELS: LevelDef[] = [
     rocks: 170, cacti: 260, snow: 0, par: 160,
   },
   { // A figure of eight in the dark, round a dry lake.
-    id: 'night', name: 'Night Haul', mood: 'night', seed: 43,
+    traffic: 3, id: 'night', name: 'Night Haul', mood: 'night', seed: 43,
     road: [[-280, -110], [-200, -128], [-110, -100], [0, 0], [85, 88], [175, 132], [265, 95], [298, 0], [265, -95], [175, -132], [85, -88], [0, 0], [-85, 92], [-165, 145], [-245, 125], [-255, 50], [-185, 5], [-120, 0]],
     stops: [[0.06, 1, 'fuel'], [0.15, 1, 'motel'], [0.26, -1, 'dish'], [0.575, -1, 'hangar'], [0.93, 1, 'diner']],
     cuts: [[0.33, 0.56, -10], [0.79, 0.92, 0]],
@@ -78,7 +80,7 @@ export const LEVELS: LevelDef[] = [
     poles: true, rocks: 80, cacti: 430, snow: 0, par: 180,
   },
   { // Round the edge of the valley and in to the tree in the middle.
-    id: 'christmas', name: 'Christmas', mood: 'christmas', seed: 25,
+    traffic: 4, id: 'christmas', name: 'Christmas', mood: 'christmas', seed: 25,
     road: [[-280, 120], [-200, 145], [-80, 168], [70, 168], [195, 142], [265, 62], [262, -50], [190, -132], [60, -162], [-80, -155], [-180, -108], [-200, -20], [-140, 48], [-35, 76], [60, 52], [88, -18], [40, -60]],
     stops: [[0.09, -1, 'cabin'], [0.26, 1, 'lodge'], [0.49, -1, 'chapel'], [0.6, 1, 'barn'], [0.92, -1, 'workshop']],
     cuts: [[0.315, 0.475, 10], [0.665, 0.82, 12]],
