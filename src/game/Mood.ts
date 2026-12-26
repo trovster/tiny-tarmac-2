@@ -9,7 +9,7 @@ const MOODS: Record<Id, Mood> = {
   dusk: { sun: 0xffb27a, power: 3, from: [-0.95, 0.5, -0.3], sky: 0xc69ab4, earth: 0x7a5a64, fill: 1.3, back: 0xd98a62, leaves: 0, glow: 0, haze: '#d4684a' },
   canyon: { sun: 0xf4ead8, power: 3.2, from: [0.4, 1.2, -0.5], sky: 0xa9c0d0, earth: 0x8a6048, fill: 1.4, back: 0xc79068, leaves: 0, glow: 0, haze: '#b9693f' },
   night: { sun: 0x7f9fe0, power: 1.15, from: [-0.5, 1.1, -0.5], sky: 0x5a72a8, earth: 0x2f3458, fill: 1.35, back: 0x16243a, leaves: 0, glow: 1, haze: '#0a1330' },
-  christmas: { sun: 0xffe4cc, power: 2, from: [0.66, 0.95, -0.42], sky: 0x9fb2ea, earth: 0x5a5f8c, fill: 1.6, back: 0xb4bbd8, leaves: 0, glow: 0.6, haze: '#3a4f8c' },
+  christmas: { sun: 0xfff0e0, power: 2.6, from: [0.66, 0.95, -0.42], sky: 0xc9d6f5, earth: 0x8c93b8, fill: 1.7, back: 0xc9d2ea, leaves: 0, glow: 0.6, haze: '#3a4f8c' },
 }
 
 export class Light {

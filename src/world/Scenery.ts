@@ -60,11 +60,11 @@ export class Scenery {
     }
     this.root.add(dirt.mesh(false), road.mesh(false))
     if (snow) for (const m of this.root.children.slice(1)) ((m as Mesh).material as MeshLambertMaterial).color.setRGB(1.25, 1.3, 1.5)
-    if (snow) (floor.material as MeshLambertMaterial).color.setRGB(1.15, 1.35, 2.1)
+    if (snow) (floor.material as MeshLambertMaterial).color.setRGB(1.5, 1.7, 2.4)
 
     // Rocks, cacti, mesas.
     const rocks = new Batch(), cacti = new Batch(), mesas = new Batch()
-    for (const r of level.rocks) rocks.blob(shade(ROCK, 0.8 + (r.seed % 100) / 250), r.r, { y: -r.r * 0.25, sy: r.height / r.r, sx: 1 + (r.seed % 7) / 20, ry: r.seed % 6 }, 1)
+    for (const r of level.rocks) rocks.blob(shade(ROCK, 0.8 + (r.seed % 100) / 250), r.r, { x: r.x, z: r.z, y: -r.r * 0.25, sy: r.height / r.r, sx: 1 + (r.seed % 7) / 20, ry: r.seed % 6 }, 1)
     for (const c of level.cacti) {
       const h = 1.6 + rand() * 1.6, g = shade(0x4f8a4a, 0.85 + rand() * 0.3)
       cacti.cylinder(g, 0.3, h, { x: c.x, z: c.z }, 7, 0.26).blob(g, 0.3, { x: c.x, y: h, z: c.z })
