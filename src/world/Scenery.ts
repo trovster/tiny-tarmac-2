@@ -183,7 +183,7 @@ export class Scenery {
     this.root.add(floor, signs)
     this.water(level, kit, theme, terrain); this.rails(level.rail, kit, terrain)
     this.roads(level.tracks, kit, theme)
-    town(kit, z0)
+    town(kit, z0, level.road)
 
     // Buildings at the deliveries, landmarks, and whatever shuts the dead ends.
     const spot = (at: Point, ry: number, size = 1) => ({ kit, b: kit.solid.put(at, ry), g: kit.glass.put(at, ry), l: kit.lit.put(at, ry), f: kit.ground.put(at, ry), at, ry, strata: theme.strata, paint, moving: this.moving, root: this.root, size })

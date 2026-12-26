@@ -132,9 +132,8 @@ export class Run {
   }
   /** Puts the truck back on the nearest track, facing along it. */
   recover() {
-    const v = this.vehicle, n = this.terrain.nearest(v.position.x || 0, v.position.z || 0), pts = n.track.pts
-    let at = 0, d = Infinity
-    pts.forEach((p, i) => { const k = Math.hypot(p.x - n.x, p.z - n.z); if (k < d) { d = k; at = i } })
+    const v = this.vehicle, n = this.terrain.trackNear(v.position.x || 0, v.position.z || 0, 0) // never in a closed dead end
+    const pts = this.level.tracks.find(t => t.pts.includes(n))?.pts ?? this.level.road, at = Math.max(0, pts.indexOf(n))
     const a = pts[Math.max(0, at - 1)], b = pts[Math.min(pts.length - 1, at + 1)], yaw = v.yaw || 0
     const along = Math.atan2(b.x - a.x, b.z - a.z), back = Math.cos(yaw - along) < 0
     v.reset(n.x, n.z, back ? along + Math.PI : along)
