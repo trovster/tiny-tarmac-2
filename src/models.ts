@@ -1,7 +1,7 @@
 import { Group, Mesh, MeshBasicMaterial } from 'three'
 import type { BufferGeometry, Object3D } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { RIG } from './game/Rig'
+import { RIG, tilt } from './game/Rig'
 import { clamp, CAPACITY, TUNING } from './game/Vehicle'
 import type { Vehicle } from './game/Vehicle'
 import { Batch, flat, shade } from './world/Shapes'
@@ -112,8 +112,7 @@ export class Truck {
   update(v: Vehicle, alpha: number, dt: number, shown: number, time: number) {
     const { position, rotation } = v.interpolated(alpha)
     this.root.position.copy(position); this.root.quaternion.copy(rotation)
-    const extra = clamp(v.lean - v.roll, -RIG.maxTilt, RIG.maxTilt) // never so far that a wheel meets the bed (tests/truck.test.mjs)
-    this.body.rotation.z = -extra
+    this.body.rotation.z = -tilt(v.lean, v.roll) // never so far that a wheel meets the bed (tests/sim.test.mjs)
     this.stack.forEach((_, i) => { // each layer chases the one below: further, and a little later
       const goal = (i ? this.stack[i - 1] : 0) + v.lean * 0.3
       this.rate[i] += ((goal - this.stack[i]) * 90 - this.rate[i] * 7) * dt
@@ -127,7 +126,7 @@ export class Truck {
     })
     this.spin += v.signedSpeed * dt / 0.52
     this.wheels.forEach((w, i) => {
-      w.position.y = v.wheels[i].mount.y - v.wheels[i].length + 0.09
+      w.position.y = v.wheels[i].mount.y - (TUNING.restLength - Math.min(v.wheels[i].compression, RIG.travel)) + 0.09
       w.rotation.set(0, i > 1 ? -v.steerAngle : 0, 0); w.children[0].rotation.x = this.spin
     })
     ;(this.tail.material as MeshBasicMaterial).color.set(v.reversing ? 0xffffff : v.braking ? 0xff4a3a : 0x7a1d1a)

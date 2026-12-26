@@ -90,6 +90,7 @@ export class Batch {
     return this.add(g, colour, place).add(e, end, place)
   }
   geometry() {
+    if (!this.parts.length) return new BufferGeometry()
     const g = mergeGeometries(this.parts)
     this.parts.forEach(p => p.dispose()); this.parts = []
     g.computeVertexNormals() // nothing is shared between faces, so these are flat

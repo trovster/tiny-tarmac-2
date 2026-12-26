@@ -14,11 +14,11 @@ export interface LevelDef {
   par: number
 }
 export const LEVELS: LevelDef[] = [
-  { id: 'dust', name: 'Dust Road', mood: 'noon', seed: 7, shortcuts: 1, deadEnds: 0, rocks: 40, snow: 0, par: 190 },
-  { id: 'mesa', name: 'Mesa Run', mood: 'dusk', seed: 19, shortcuts: 2, deadEnds: 1, rocks: 55, snow: 0, par: 190 },
-  { id: 'canyon', name: 'Canyon Pass', mood: 'canyon', seed: 31, shortcuts: 3, deadEnds: 2, rocks: 70, snow: 0, par: 190 },
-  { id: 'night', name: 'Night Haul', mood: 'night', seed: 43, shortcuts: 3, deadEnds: 2, rocks: 60, snow: 0, par: 190 },
-  { id: 'christmas', name: 'Christmas', mood: 'christmas', seed: 25, shortcuts: 3, deadEnds: 1, rocks: 55, snow: 0.45, par: 190 },
+  { id: 'dust', name: 'Dust Road', mood: 'noon', seed: 7, shortcuts: 1, deadEnds: 0, rocks: 40, snow: 0, par: 140 },
+  { id: 'mesa', name: 'Mesa Run', mood: 'dusk', seed: 19, shortcuts: 2, deadEnds: 1, rocks: 55, snow: 0, par: 140 },
+  { id: 'canyon', name: 'Canyon Pass', mood: 'canyon', seed: 31, shortcuts: 3, deadEnds: 2, rocks: 70, snow: 0, par: 135 },
+  { id: 'night', name: 'Night Haul', mood: 'night', seed: 43, shortcuts: 3, deadEnds: 2, rocks: 60, snow: 0, par: 145 },
+  { id: 'christmas', name: 'Christmas', mood: 'christmas', seed: 25, shortcuts: 3, deadEnds: 1, rocks: 55, snow: 0.45, par: 145 },
 ]
 
 export const WORLD = { x: 370, z: 250 } // half sizes (m): the walls of rock stand here
@@ -83,7 +83,7 @@ const line = (a: Point, b: Point, wobble = 0, step = 8): Point[] => {
 }
 
 /** Closest point of a line to (x, z). */
-function closest(pts: Point[], x: number, z: number) {
+export function closest(pts: Point[], x: number, z: number) {
   let best = { d: Infinity, x: 0, z: 0 }
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l)) : 0
@@ -111,10 +111,10 @@ export function buildLevel(def: LevelDef): Level {
   })
   route.push(...slice(road, at, total - 4))
   // Shortcuts cut the corners where the road is longest compared with the straight line.
-  const W = 300, windows: { a: number; gain: number }[] = []
+  const W = 260, windows: { a: number; gain: number }[] = []
   for (let a = 30; a + W < total - 30; a += 15) { const p = along(road, a), q = along(road, a + W); windows.push({ a, gain: W - dist(p, q) }) }
   const chosen: typeof windows = []
-  for (const w of windows.sort((x, y) => y.gain - x.gain)) if (chosen.length < def.shortcuts && chosen.every(c => Math.abs(c.a - w.a) > W + 60)) chosen.push(w)
+  for (const w of windows.sort((x, y) => y.gain - x.gain)) if (chosen.length < def.shortcuts && chosen.every(c => Math.abs(c.a - w.a) > W + 30)) chosen.push(w)
   chosen.sort((x, y) => y.gain - x.gain).forEach((w, i) => {
     const p = along(road, w.a), q = along(road, w.a + W), dead = i >= chosen.length - def.deadEnds
     if (!dead) { tracks.push({ kind: 'dirt', width: 5.6, pts: line(p, q, 9) }); return }

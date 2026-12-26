@@ -20,7 +20,7 @@ class Strips {
       if (!on) continue
       const e = 0.12, ax = a.x - dx / l * e, az = a.z - dz / l * e, bx = b.x + dx / l * e, bz = b.z + dz / l * e
       const q = [[ax + nx * (o + h), az + nz * (o + h)], [ax + nx * (o - h), az + nz * (o - h)], [bx + nx * (o - h), bz + nz * (o - h)], [bx + nx * (o + h), bz + nz * (o + h)]]
-      for (const k of [0, 1, 2, 0, 2, 3]) { this.pos.push(q[k][0], y, q[k][1]); this.col.push(c.r, c.g, c.b) }
+      for (const k of [0, 2, 1, 0, 3, 2]) { this.pos.push(q[k][0], y, q[k][1]); this.col.push(c.r, c.g, c.b) }
     }
     return this
   }

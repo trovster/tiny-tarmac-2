@@ -62,6 +62,14 @@ export default defineConfig(({ mode }) => {
             const folder = /\.css$/.test(name) ? 'css' : /\.(png|jpe?g|webp|svg|ico)$/.test(name) ? 'img' : /\.(mp3|wav|ogg)$/.test(name) ? 'sound' : 'ui'
             return `assets/${folder}/[name]-[hash][extname]`
           },
+          codeSplitting: {
+            groups: [
+              { name: 'engine-core', test: /three[\\/]build[\\/]three\.core\.js$/, priority: 40 },
+              { name: 'render', test: /three[\\/]build[\\/]three\.module\.js$/, priority: 30 },
+              { name: 'engine', test: /[\\/]three[\\/]/, priority: 20 },
+              { name: 'sound', test: /src[\\/]game[\\/]Sound\.ts/, priority: 10 },
+            ],
+          },
         },
       },
     },

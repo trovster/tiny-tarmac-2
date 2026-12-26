@@ -62,7 +62,7 @@ await run('document.fonts.ready.then(() => document.fonts.size)')
 await sleep(200)
 await shot('ui/logo.webp', 'webp', 90)
 
-// 3. Social card: the title screen without its buttons, at the moment a full truck meets a lamppost.
+// 3. Social card: the title screen without its buttons, a full truck mid-drive on the desert road.
 await open(URL_, 1200, 630)
 await run(`new Promise((res, rej) => {
   const t0 = Date.now()
@@ -70,18 +70,16 @@ await run(`new Promise((res, rej) => {
   tick()
 })`)
 await run(`(() => {
-  document.querySelectorAll('.shifts, .keys, .tools').forEach(el => { el.style.display = 'none' })
+  document.querySelectorAll('.levels, .keys, .tools').forEach(el => { el.style.display = 'none' })
   game.renderer.setAnimationLoop(null)
   game.ratio = 2; game.resize() // twice the size, for smooth edges
   let now = performance.now(); performance.now = () => now
-  const s = game.shift, v = s.vehicle, post = s.town.posts.find(p => p.x === 90 && p.z === 96)
-  game.mood(0); s.traffic.movers.length = 0; game.traffic.forEach(t => t.root.removeFromParent()); game.traffic = []
-  s.vehicle.reset(post.x - 14, Math.round(post.z / 10) * 10 - 1.75, Math.PI / 2); v.velocity.x = 11; s.onboard = 5; game.boxes(5)
-  let hit = 0
-  game.bot = { input: () => ({ steer: hit ? -0.5 : v.position.x < post.x - 9 ? -0.5 : 0.75, throttle: 1, brake: 0, handbrake: 0 }) }
+  const s = game.run, v = s.vehicle, R = s.level.road, i = 95
+  game.mood(1); s.level.road.length && v.reset(R[i].x, R[i].z, Math.atan2(R[i + 1].x - R[i].x, R[i + 1].z - R[i].z))
+  v.velocity.set(Math.sin(v.yaw) * 12, 0, Math.cos(v.yaw) * 12); game.boxes(5)
+  game.bot = { input: () => { const p = v.position; let k = 0; for (let j = 0; j < R.length; j++) if (Math.hypot(R[j].x - p.x, R[j].z - p.z) < Math.hypot(R[k].x - p.x, R[k].z - p.z)) k = j; const a = R[Math.min(R.length - 1, k + 6)], e = Math.atan2(Math.sin(Math.atan2(a.x - p.x, a.z - p.z) - v.yaw), Math.cos(Math.atan2(a.x - p.x, a.z - p.z) - v.yaw)); return { steer: Math.max(-1, Math.min(1, -e * 1.8)), throttle: v.speed < 12 ? 1 : 0, brake: 0, handbrake: 0 } } }
   game.view.update(v, v.position, 0, game.aside, true)
-  for (let i = 0; i < 200 && hit < 22; i++) { now += 1000 / 60; game.frame(); if (post.down) hit++ }
-  if (!hit) throw new Error('the truck missed the lamppost')
+  for (let t = 0; t < 90; t++) { now += 1000 / 60; game.frame() }
   game.view.height = 31; game.view.update(v, v.position, 0, 0.21); game.draw() // closer than the game ever gets
 })()`)
 await sleep(300)

@@ -10,14 +10,8 @@ export const TRUCK = `
     <path fill="#fff" stroke-width="5" d="M234 108h12v16h-12z"/><path fill="none" stroke-width="5" d="M8 131h142"/>
     <circle cx="48" cy="148" r="24" fill="#2f3138"/><circle cx="196" cy="148" r="24" fill="#2f3138"/><circle cx="48" cy="148" r="8" fill="#f3ead6"/><circle cx="196" cy="148" r="8" fill="#f3ead6"/>
   </g>`
-/** A lamppost bent over by something large, standing on y = 0. */
-export const LAMPPOST = `
-  <path fill="none" stroke="#1d1e23" stroke-width="25" stroke-linecap="round" stroke-linejoin="round" d="M0 0q-4-70 14-104t78-26"/>
-  <path fill="none" stroke="#7b8594" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" d="M0 0q-4-70 14-104t78-26"/>
-  <path fill="#ffbe3d" stroke="#1d1e23" stroke-width="7" stroke-linejoin="round" d="m76-104 12-34 40 14-12 34z"/>`
-
-/** The title lockup: road-sign slabs, the truck, and what it has just done to a lamppost. */
-export const LOGO = `<svg class="logo-art" viewBox="0 -20 1000 540" role="img" aria-label="Tiny Tarmac">
+/** The title lockup: road-sign slabs, the truck, and a big yellow 2. */
+export const LOGO = `<svg class="logo-art" viewBox="0 -20 1000 540" role="img" aria-label="Tiny Tarmac 2">
   <g transform="rotate(-3 500 250)">
     <g fill="#fff" stroke="#fff" stroke-width="34" stroke-linejoin="round"><path d="M78 66h432l-22 146H56zM52 200h922l-34 224H18z"/><g transform="translate(560 27)"><path d="M2 40 30-12h70l54 50 50-2 46 66v60H4z"/></g><path d="M868 196l-6-60 20-54 70-6 34 20-8 40-50 60z"/></g>
     <path fill="#26272d" d="M78 66h432l-22 146H56zM52 200h922l-34 224H18z"/>
@@ -28,6 +22,6 @@ export const LOGO = `<svg class="logo-art" viewBox="0 -20 1000 540" role="img" a
       <text x="58" y="364" font-size="216" fill="#fff" textLength="872" lengthAdjust="spacingAndGlyphs">TARMAC</text>
     </g>
     <g transform="translate(562 26)">${TRUCK}</g>
-    <g transform="translate(872 200) scale(.9)">${LAMPPOST}</g>
-    <text x="500" y="488" text-anchor="middle" font-family="Barlow, sans-serif" font-weight="900" font-style="italic" font-size="45" fill="#fff" stroke="#26272d" stroke-width="14" stroke-linejoin="round" paint-order="stroke">A small town swerve – mind the lamppost.</text>
+    <text x="926" y="196" text-anchor="middle" font-family="Barlow, sans-serif" font-weight="900" font-style="italic" font-size="190" fill="#ffbe3d" stroke="#26272d" stroke-width="16" stroke-linejoin="round" paint-order="stroke">2</text>
+    <text x="500" y="488" text-anchor="middle" font-family="Barlow, sans-serif" font-weight="900" font-style="italic" font-size="45" fill="#fff" stroke="#26272d" stroke-width="14" stroke-linejoin="round" paint-order="stroke">Off the road, onto the dust.</text>
   </g></svg>`
