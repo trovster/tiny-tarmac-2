@@ -1,7 +1,7 @@
 import { icons } from '../game/icons'
 import type { Control, Input } from '../game/Input'
-import { LEVELS } from '../game/Run'
-import type { Run } from '../game/Run'
+import { BILLS, LEVELS } from '../game/Run'
+import type { Bill, Run } from '../game/Run'
 import { loadBest, loadSteering, saveSteering } from '../game/Storage'
 import type { Best, Steering } from '../game/Storage'
 import { CAPACITY } from '../game/Vehicle'
@@ -9,6 +9,8 @@ import { STOPS } from '../world/Terrain'
 import { LOGO } from './logo'
 
 export const clockTime = (s: number) => { const t = Math.floor(s * 10 + 1e-6); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}` }
+const pounds = (n: number) => `£${n.toLocaleString('en-GB')}`
+export const billed = (b: Bill) => `${BILLS[b].why}: −${pounds(BILLS[b].cost)}`
 /** ?unlock opens every level. Never saved. */
 export const unlocked = (i: number) => i === 0 || new URLSearchParams(globalThis.location?.search).has('unlock') || !!loadBest(LEVELS[i - 1].id)
 const BREAKS: Record<string, string> = { night: 'Coffee break', christmas: 'Mince pie time' }
@@ -32,7 +34,7 @@ export class UI {
       <section class="title" aria-label="Title screen">
         <div class="lockup">${LOGO}</div>
         <div class="levels"></div>
-        <p class="keys"><span><kbd>← → ↑ ↓</kbd> or <kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span></p>
+        <p class="keys"><span><kbd>← → ↑ ↓</kbd> or <kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>H</kbd> Horn</span><span><kbd>L</kbd> Lights</span><span><kbd>R</kbd> Reset</span></p>
       </section>
       <section class="hud" aria-label="Delivery">
         <div class="card load"><div class="slots">${`<i>${icons.box}</i>`.repeat(CAPACITY)}</div><span class="round"></span></div>
@@ -101,10 +103,11 @@ export class UI {
   results(index: number, shift: Run, stars: boolean[], best: Best, record: boolean, onStar: (i: number) => void) {
     this.screen('results')
     const def = shift.def, next = index + 1 < LEVELS.length, el = this.$('.results')
-    el.querySelector('h2')!.textContent = stars.every(Boolean) ? 'Spotless!' : 'Delivered!'
+    el.querySelector('h2')!.textContent = stars.every(Boolean) && !shift.owed ? 'Spotless!' : 'Delivered!'
     el.querySelector('.won')!.innerHTML = ['All delivered', `Under ${clockTime(def.par)}`, 'Nothing dropped'].map((t, i) => `<li class="${stars[i] ? 'on' : ''}" style="--i:${i}"><i>${icons.star}</i>${t}</li>`).join('')
     el.querySelector('dl')!.innerHTML = [
       ['Time', `${clockTime(shift.time)}${record ? ' <mark>New best</mark>' : ''}`], ...(record || best.time === shift.time ? [] : [['Best', clockTime(best.time)]]), [this.christmas ? 'Presents dropped' : 'Packages dropped', shift.lost],
+      ...(Object.keys(BILLS) as Bill[]).filter(b => shift.hits[b]).map(b => [BILLS[b].why, `${shift.hits[b]} hit${shift.hits[b] > 1 ? 's' : ''} · ${pounds(shift.hits[b] * BILLS[b].cost)}`]),
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
     const button = el.querySelector<HTMLButtonElement>('.next')!
     button.hidden = !next
@@ -130,7 +133,7 @@ export class UI {
     if (slots.dataset.n !== String(shown)) { slots.dataset.n = String(shown); slots.querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < shown)); slots.classList.toggle('full', shown === CAPACITY) }
     const round = `Stop ${Math.min(shift.stop + 1, STOPS)}/${STOPS}`
     if (this.$('.round').textContent !== round) this.$('.round').textContent = round
-    const bill = shift.lost ? `${shift.lost} dropped` : ''
+    const bill = [shift.lost && `${shift.lost} dropped`, shift.owed && `−${pounds(shift.owed)}`].filter(Boolean).join(' · ')
     if (this.$('.bill').textContent !== bill) this.$('.bill').textContent = bill
     const d = this.$('.distance')
     d.style.opacity = label ? '1' : '0'

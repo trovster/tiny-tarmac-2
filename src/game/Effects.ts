@@ -3,32 +3,36 @@ import type { Vehicle } from './Vehicle'
 
 const m4 = new Matrix4(), q = new Quaternion(), p = new Vector3(), s = new Vector3()
 
-/** Ring buffer of tyre marks: the oldest are overwritten. */
-const MARKS = 1400
+/** Ring buffer of tyre marks: the oldest are overwritten. Black where a tyre slides, and a faint trail wherever the ground is soft. */
+const MARKS = 2600
 export class SkidMarks {
   readonly mesh: Mesh<BufferGeometry, MeshBasicMaterial>
   private positions = new Float32Array(MARKS * 12)
+  private shades = new Float32Array(MARKS * 16)
   private next = 0
   private trails = new Map<number, { x: number; z: number; sx: number; sz: number }>()
   constructor() {
     const g = new BufferGeometry(), index: number[] = []
     for (let i = 0; i < MARKS; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3)
-    g.setIndex(index); g.setAttribute('position', new BufferAttribute(this.positions, 3))
-    this.mesh = new Mesh(g, new MeshBasicMaterial({ color: 0x17171c, transparent: true, opacity: 0.62, depthWrite: false, side: DoubleSide }))
+    g.setIndex(index); g.setAttribute('position', new BufferAttribute(this.positions, 3)); g.setAttribute('color', new BufferAttribute(this.shades, 4))
+    this.mesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }))
     this.mesh.frustumCulled = false
   }
   update(v: Vehicle) {
     v.wheels.forEach((w, key) => {
-      if (!w.grounded || w.skid < 0.2) { this.trails.delete(key); return }
-      const { x, z } = w.point, y = w.point.y + 0.024, last = this.trails.get(key)
+      const skid = w.skid >= 0.2, soft = w.surface.drag > 2
+      if (!w.grounded || !skid && !soft) { this.trails.delete(key); return }
+      const { x, z } = w.point, y = w.point.y + 0.068, last = this.trails.get(key)
       if (!last) { this.trails.set(key, { x, z, sx: 0, sz: 0 }); return }
       const dx = x - last.x, dz = z - last.z, d = Math.hypot(dx, dz)
-      if (d < 0.3) return
+      if (d < (skid ? 0.3 : 0.55)) return
       const sx = -dz / d * 0.19, sz = dx / d * 0.19, px = last.sx || sx, pz = last.sz || sz
       if (d < 3) {
         this.positions.set([last.x - px, y, last.z - pz, last.x + px, y, last.z + pz, x + sx, y, z + sz, x - sx, y, z - sz], this.next * 12)
+        const c = soft ? [0.2, 0.12, 0.07, skid ? 0.42 : 0.2] : [0.02, 0.02, 0.025, 0.62]
+        for (let i = 0; i < 4; i++) this.shades.set(c, this.next * 16 + i * 4)
         this.next = (this.next + 1) % MARKS
-        this.mesh.geometry.attributes.position.needsUpdate = true
+        this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.color.needsUpdate = true
       }
       this.trails.set(key, { x, z, sx, sz })
     })
@@ -68,7 +72,7 @@ export class Puffs {
 }
 
 /** A picture made from a brightness (0 to 1) for each point (0 to 1 across and down), added to whatever it is drawn over. */
-function glow(w: number, h: number, colour: number, level: (u: number, v: number) => number) {
+export function glow(w: number, h: number, colour: number, level: (u: number, v: number) => number) {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!, image = ctx.createImageData(w, h)
   canvas.width = w; canvas.height = h
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = level((x + 0.5) / w, (y + 0.5) / h) * 255; image.data.set([v, v, v, 255], (y * w + x) * 4) }

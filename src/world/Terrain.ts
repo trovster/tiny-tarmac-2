@@ -1,51 +1,57 @@
 import type { Ground, Post, Surface, Wall } from '../game/Vehicle'
+import { LEVELS } from './Levels'
+import type { End, LevelDef, Mark, Place } from './Levels'
 
+export { LEVELS }
+export type { LevelDef }
 export interface Point { x: number; z: number }
-export type Mood = 'noon' | 'dusk' | 'canyon' | 'night' | 'christmas'
-export interface LevelDef {
-  id: string; name: string; mood: Mood
-  seed: number
-  /** Dirt tracks that cut a corner of the main road, and how many of them end at a roadblock or a rock fall. */
-  shortcuts: number; deadEnds: number
-  rocks: number
-  /** 0 to 1: how much of the grip snow takes away. */
-  snow: number
-  /** The bot's time (s) on the main road, checked by tests/play.mjs. Beat it for the second star. */
-  par: number
-}
-export const LEVELS: LevelDef[] = [
-  { id: 'dust', name: 'Dust Road', mood: 'noon', seed: 7, shortcuts: 1, deadEnds: 0, rocks: 40, snow: 0, par: 140 },
-  { id: 'mesa', name: 'Mesa Run', mood: 'dusk', seed: 19, shortcuts: 2, deadEnds: 1, rocks: 55, snow: 0, par: 140 },
-  { id: 'canyon', name: 'Canyon Pass', mood: 'canyon', seed: 31, shortcuts: 3, deadEnds: 2, rocks: 70, snow: 0, par: 135 },
-  { id: 'night', name: 'Night Haul', mood: 'night', seed: 43, shortcuts: 3, deadEnds: 2, rocks: 60, snow: 0, par: 145 },
-  { id: 'christmas', name: 'Christmas', mood: 'christmas', seed: 25, shortcuts: 3, deadEnds: 1, rocks: 55, snow: 0.45, par: 145 },
-]
 
 export const WORLD = { x: 370, z: 250 } // half sizes (m): the walls of rock stand here
 export const STOPS = 5
 export const BAY = 6.5 // radius of a delivery bay (m)
 export const LOST = 34 // metres from the nearest track before you count as lost
-const SURFACE: Record<'tarmac' | 'dirt' | 'sand', Surface> = { tarmac: { grip: 1, drag: 1 }, dirt: { grip: 0.88, drag: 3 }, sand: { grip: 0.7, drag: 11 } }
+/** The depot yard, at the edge of town: middle, and how far the houses round it reach (m). The road leaves to the east. */
+export const DEPOT_X = -316, TOWN = { east: -289, reach: 64, yard: 9.5, back: -331 }
+const LOOP = 54 // metres of main road that a delivery loop spans
+const SURFACE = { tarmac: { grip: 1, drag: 1 }, dirt: { grip: 0.88, drag: 3 }, sand: { grip: 0.7, drag: 11 }, water: { grip: 0.6, drag: 16 } } satisfies Record<string, Surface>
 export type SurfaceKind = keyof typeof SURFACE
 
-export interface Track { kind: 'tarmac' | 'dirt'; width: number; pts: Point[]; /** Where a dead end is shut. */ shut?: { at: Point; yaw: number; kind: 'roadblock' | 'rockfall' } }
+export interface Track {
+  /** road: the main road. loop: round a delivery. cut: a shortcut. spur: a dead end. */
+  role: 'road' | 'loop' | 'cut' | 'spur'
+  kind: 'tarmac' | 'dirt'; width: number; pts: Point[]
+  /** Where a dead end is shut. */
+  shut?: { at: Point; yaw: number; kind: End }
+}
 export interface Rock { x: number; z: number; r: number; height: number; seed: number }
+export interface Stop extends Point { place: Place; /** Turn of the building, whose front faces the bay. */ yaw: number; /** Middle of the building. */ at: Point; /** Where packages are left. */ door: Point }
+/** A signpost to a delivery. yaw: the way it points. */
+export interface Sign extends Post { place: Place; yaw: number }
+export interface Site extends Point { kind: Mark; yaw: number; size: number }
 export interface Level {
   def: LevelDef
   tracks: Track[]
   /** The main road, start to finish. */
   road: Point[]
-  stops: Point[]
+  stops: Stop[]
+  sites: Site[]
+  /** One beside each end of every delivery loop. */
+  signs: Sign[]
   start: Point & { yaw: number }
   rocks: Rock[]
   walls: Wall[]
+  /** Telegraph poles beside the road, in order. */
+  poles: Point[]
+  river: Point[]
+  /** The low walls along each side of every bridge. */
+  parapets: Wall[]
+  rail: Point[]
   /** For the bot: down the main road, round every delivery loop. */
   route: Point[]
-  cacti: Point[]
+  cacti: Post[]
 }
-
 const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 } // Park-Miller
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** Catmull-Rom through the control points, a point about every `step` metres. */
 export function spline(ctrl: Point[], step: number): Point[] {
@@ -77,10 +83,6 @@ const slice = (pts: Point[], from: number, to: number) => {
   out.push(along(pts, to))
   return out.map(({ x, z }) => ({ x, z }))
 }
-const line = (a: Point, b: Point, wobble = 0, step = 8): Point[] => {
-  const l = dist(a, b), n = Math.max(2, Math.round(l / step)), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l
-  return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, w = Math.sin(t * Math.PI * 2) * wobble * Math.sin(t * Math.PI); return { x: a.x + (b.x - a.x) * t + nx * w, z: a.z + (b.z - a.z) * t + nz * w } })
-}
 
 /** Closest point of a line to (x, z). */
 export function closest(pts: Point[], x: number, z: number) {
@@ -93,75 +95,154 @@ export function closest(pts: Point[], x: number, z: number) {
   return best
 }
 
-export function buildLevel(def: LevelDef): Level {
-  const next = seeded(def.seed), pick = (lo: number, hi: number) => lo + next() * (hi - lo)
-  // The main road swings from side to side across the desert.
-  const ctrl: Point[] = Array.from({ length: 6 }, (_, i) => ({ x: -320 + i * 128, z: i === 0 ? 0 : (i % 2 ? 1 : -1) * pick(95, 150) }))
-  const road = spline(ctrl, 6), total = length(road)
-  const tracks: Track[] = [{ kind: 'tarmac', width: 8.4, pts: road }]
-  const stops: Point[] = [], route: Point[] = []
-  // Deliveries sit on a loop off the road: in at one end, out at the other, so nobody has to turn round.
-  let at = 0;
-  [0.16, 0.34, 0.52, 0.72, 0.92].forEach((f, i) => {
-    const d = f * total, side = i % 2 ? 1 : -1, a = along(road, d), b = along(road, d + 48), c = along(road, d + 24)
-    const stop = { x: c.x + Math.cos(c.yaw) * side * 26, z: c.z - Math.sin(c.yaw) * side * 26 }
-    stops.push(stop)
-    tracks.push({ kind: 'dirt', width: 5.4, pts: line(a, stop, 3) }, { kind: 'dirt', width: 5.4, pts: line(stop, b, -3) })
-    route.push(...slice(road, at, d), ...line(a, stop, 3), ...line(stop, b, -3)); at = d + 48
-  })
-  route.push(...slice(road, at, total - 4))
-  // Shortcuts cut the corners where the road is longest compared with the straight line.
-  const W = 260, windows: { a: number; gain: number }[] = []
-  for (let a = 30; a + W < total - 30; a += 15) { const p = along(road, a), q = along(road, a + W); windows.push({ a, gain: W - dist(p, q) }) }
-  const chosen: typeof windows = []
-  for (const w of windows.sort((x, y) => y.gain - x.gain)) if (chosen.length < def.shortcuts && chosen.every(c => Math.abs(c.a - w.a) > W + 30)) chosen.push(w)
-  chosen.sort((x, y) => y.gain - x.gain).forEach((w, i) => {
-    const p = along(road, w.a), q = along(road, w.a + W), dead = i >= chosen.length - def.deadEnds
-    if (!dead) { tracks.push({ kind: 'dirt', width: 5.6, pts: line(p, q, 9) }); return }
-    const full = line(p, q, 9), cut = Math.floor(full.length * (0.5 + next() * 0.12)), pts = full.slice(0, cut + 1), end = pts[pts.length - 1], prev = pts[pts.length - 2]
-    tracks.push({ kind: 'dirt', width: 5.6, pts, shut: { at: end, yaw: Math.atan2(end.x - prev.x, end.z - prev.z), kind: i % 2 ? 'roadblock' : 'rockfall' } })
-  })
+/** A local (x, z) turned by `yaw` and moved to `o`: the same way round as three.js turns a model. */
+export const place = (o: Point, yaw: number, x: number, z: number): Point => ({ x: o.x + x * Math.cos(yaw) + z * Math.sin(yaw), z: o.z - x * Math.sin(yaw) + z * Math.cos(yaw) })
 
-  // Solid things: the rock walls round the edge, cuttings either side of every dead end, the blockage, scattered boulders.
-  const walls: Wall[] = [], rocks: Rock[] = []
-  const rock = (x: number, z: number, r: number) => { rocks.push({ x, z, r, height: r * (0.9 + next() * 0.7), seed: Math.floor(next() * 1e6) }); walls.push({ x0: x, z0: z, x1: x, z1: z, r: r * 0.92 }) }
-  const edge = (x0: number, z0: number, x1: number, z1: number) => walls.push({ x0, z0, x1, z1, r: 4 })
-  edge(-WORLD.x, -WORLD.z, WORLD.x, -WORLD.z); edge(-WORLD.x, WORLD.z, WORLD.x, WORLD.z); edge(-WORLD.x, -WORLD.z, -WORLD.x, WORLD.z); edge(WORLD.x, -WORLD.z, WORLD.x, WORLD.z)
-  for (const t of tracks) if (t.shut) {
-    const { at: e, yaw } = t.shut, fx = Math.sin(yaw), fz = Math.cos(yaw), sx = fz, sz = -fx
-    for (let s = -34; s <= 12; s += 4.2) for (const side of [-1, 1]) rock(e.x + fx * s + sx * side * 7.4, e.z + fz * s + sz * side * 7.4, 2.4 + next() * 0.7)
-    for (let s = -6; s <= 6; s += 4) rock(e.x + fx * 13 + sx * s, e.z + fz * 13 + sz * s, 2.8) // the way on, closed
-    if (t.shut.kind === 'rockfall') for (const s of [-4.2, 0, 4.2]) rock(e.x + sx * s, e.z + sz * s, 2.5 + next() * 0.4)
-    else walls.push({ x0: e.x - sx * 6.4, z0: e.z - sz * 6.4, x1: e.x + sx * 6.4, z1: e.z + sz * 6.4, r: 0.7 })
-  }
-  const s0 = along(road, 0), dfx = Math.sin(s0.yaw), dfz = Math.cos(s0.yaw)
-  for (const side of [-1, 1]) { const cx = s0.x + dfz * side * 17, cz = s0.z - dfx * side * 17; walls.push({ x0: cx - dfx * 3, z0: cz - dfz * 3, x1: cx + dfx * 3, z1: cz + dfz * 3, r: 6 }) } // the depot sheds
-  const clear = (p: Point, gap: number) => tracks.every(t => closest(t.pts, p.x, p.z).d > gap) && stops.every(s => dist(s, p) > 16) && dist(p, road[0]) > 40
-  const scatter = (n: number, ok: (p: Point) => boolean) => { const out: Point[] = []; for (let tries = 0; out.length < n && tries < n * 30; tries++) { const p = { x: pick(-WORLD.x + 12, WORLD.x - 12), z: pick(-WORLD.z + 12, WORLD.z - 12) }; if (ok(p)) out.push(p) } return out }
-  for (const p of scatter(def.rocks, p => clear(p, 13))) rock(p.x, p.z, 1.2 + next() * 2)
-  const cacti = scatter(70, p => clear(p, 7))
-  return { def, tracks, road, stops, start: { x: s0.x, z: s0.z, yaw: s0.yaw }, rocks, walls, route, cacti }
+/** What can't be driven through, as [x, z, width, depth] in the model's own frame. Round things are a single number: a radius. */
+export const SOLID: Record<Place | Mark, [number, number, number, number][] | number> = {
+  ranch: [[0, -1, 15, 9], [-12, -1, 5, 5]], fuel: [[0, -4, 11, 6], [-4, 3, 1.4, 1.4], [4, 3, 1.4, 1.4]], barn: [[-2, -1, 13, 10], [9, -2, 5.4, 5.4]],
+  diner: [[0, -1, 17, 7]], motel: [[0, -3, 27, 6], [-10.5, 2.5, 6, 6]], trading: [[0, -1, 14, 8], [-10, 0, 3, 5]], adobe: [[-3, -1, 9, 8], [5, -2, 8, 6]],
+  chapel: [[2, -1, 12, 7], [-6.5, -1, 5, 5]], camp: [[-7, -2, 5, 6], [0, -3, 5, 6], [7, -2, 5, 6]], shack: [[0, -1, 9, 7], [8, -2, 4, 4]], mill: [[-3, -2, 9, 9], [6, -3, 8, 7]],
+  dish: [[-7, -1, 7, 7], [6, -2, 9, 8]], hangar: [[0, -4, 21, 12]], cabin: [[0, -1, 11, 8]], lodge: [[0, -2, 20, 9]], workshop: [[0, -2, 16, 9], [11, 0, 4, 4]],
+  mesa: 0.96, watertower: [[0, 0, 5, 5]], windpump: [[0, 0, 2.6, 2.6]], pumpjack: [[0, 0, 3, 8]], mast: [[0, 0, 2.4, 2.4]], plane: [[0, 0, 3.6, 21], [0, 1.5, 24, 3.4]], arch: [[-7.5, 0, 6, 6], [7.5, 0, 6, 6]],
+  bus: [[0, 0, 2.8, 9]], bones: [[0, -1, 2.4, 15]], billboard: [[0, 0, 10, 1]], wagons: [[0, 0, 3, 28]], ruins: [[-5, -4, 10, 1], [-10, 1, 1, 10], [4, 3, 7, 1]], oasis: 0.8,
+  saucer: 0.9, solar: [[0, -8, 26, 2.4], [0, 0, 26, 2.4], [0, 8, 26, 2.4]], xmastree: [[0, 0, 5, 5]], igloo: 0.95, snowmen: [[0, 0, 7, 2]], pond: 0, playa: 0, cars: [[-3, 0, 2.2, 4.4], [2.5, 1, 2.2, 4.4]], graves: [[0, 0, 9, 5]], tents: [[-4, 0, 5, 5], [4, 1, 5, 5]],
 }
 
-/** The desert as the truck feels it. */
+export function buildLevel(def: LevelDef): Level {
+  const next = seeded(def.seed), pick = (lo: number, hi: number) => lo + next() * (hi - lo)
+  const walls: Wall[] = [], rocks: Rock[] = []
+  const wall = (x0: number, z0: number, x1: number, z1: number, r: number) => walls.push({ x0, z0, x1, z1, r })
+  const chain = (pts: Point[], r: number) => pts.forEach((p, i) => { if (i) wall(pts[i - 1].x, pts[i - 1].z, p.x, p.z, r) })
+  const solid = (kind: Place | Mark, at: Point, yaw: number, size: number) => {
+    const shape = SOLID[kind]
+    if (typeof shape === 'number') { if (shape) wall(at.x, at.z, at.x, at.z, shape * size); return }
+    for (const [x, z, w, d] of shape) {
+      const r = 0.3, i = Math.max(0, w / 2 - r), j = Math.max(0, d / 2 - r)
+      chain([[-i, -j], [i, -j], [i, j], [-i, j], [-i, -j]].map(([u, v]) => place(at, yaw, x + u, z + v)), r)
+    }
+  }
+
+  // The road is drawn by hand, level by level. It always leaves the depot heading east, because the town is in the way of everything else.
+  const z0 = def.road[0][1], road = spline([{ x: DEPOT_X, z: z0 }, ...def.road.map(([x, z]) => ({ x, z }))], 6), total = length(road)
+  const tracks: Track[] = [{ role: 'road', kind: 'tarmac', width: 8.4, pts: road }]
+  const stops: Stop[] = [], route: Point[] = []
+  // Deliveries sit on a loop off the road: in at one end, out at the other, so nobody has to turn round.
+  let at = 0
+  for (const [f, side, kind] of def.stops) {
+    const d = f * total, a = along(road, d), b = along(road, d + LOOP), c = along(road, d + LOOP / 2), l = dist(a, b)
+    const tx = (b.x - a.x) / l, tz = (b.z - a.z) / l, ox = tz * side, oz = -tx * side, stop = { x: c.x + ox * 25, z: c.z + oz * 25 }
+    const pts = spline([a, { x: stop.x - tx * 13 - ox * 5, z: stop.z - tz * 13 - oz * 5 }, stop, { x: stop.x + tx * 13 - ox * 5, z: stop.z + tz * 13 - oz * 5 }, b].map(({ x, z }) => ({ x, z })), 4)
+    const yaw = Math.atan2(-ox, -oz), middle = { x: stop.x + ox * 15, z: stop.z + oz * 15 }
+    stops.push({ ...stop, place: kind, yaw, at: middle, door: { x: stop.x + ox * 7.4, z: stop.z + oz * 7.4 } })
+    solid(kind, middle, yaw, 1)
+    tracks.push({ role: 'loop', kind: 'dirt', width: 5.6, pts })
+    route.push(...slice(road, at, d), ...pts); at = d + LOOP
+  }
+  route.push(...slice(road, at, total - 4))
+  // Shortcuts leave the road and join it again further on, bowing out to one side.
+  for (const [f0, f1, bow] of def.cuts) {
+    const p = along(road, f0 * total), q = along(road, f1 * total), l = dist(p, q), nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l
+    const mid = (t: number, k: number) => ({ x: p.x + (q.x - p.x) * t + nx * k, z: p.z + (q.z - p.z) * t + nz * k })
+    tracks.push({ role: 'cut', kind: 'dirt', width: 5.6, pts: spline([{ x: p.x, z: p.z }, mid(0.3, bow), mid(0.7, bow * 0.7), { x: q.x, z: q.z }], 5) })
+  }
+  // Dead ends wander off, from the road or from a shortcut, and are shut at the far end.
+  const cuts = tracks.filter(t => t.role === 'cut')
+  for (const [f, turn, long, bend, kind, on] of def.spurs) {
+    const from = on === undefined ? road : cuts[on].pts, p = along(from, f * length(from)), pts: Point[] = [{ x: p.x, z: p.z }], n = Math.round(long / 5)
+    for (let i = 0; i < n; i++) { const a = p.yaw + (turn + bend * i / n) * Math.PI / 180, q = pts[i]; pts.push({ x: q.x + Math.sin(a) * 5, z: q.z + Math.cos(a) * 5 }) }
+    const end = pts[n], prev = pts[n - 1]
+    tracks.push({ role: 'spur', kind: 'dirt', width: 5.4, pts, shut: { at: end, yaw: Math.atan2(end.x - prev.x, end.z - prev.z), kind } })
+  }
+
+  // Solid things: the rock round the edge of the world, the town, the landmarks, a cutting round every dead end, and boulders.
+  const { x: X, z: Z } = WORLD
+  for (const s of [-1, 1]) { wall(-X, s * Z, X, s * Z, 4); wall(s * X, -Z, s * X, Z, 4) }
+  // Houses wrap round the yard on three sides, so the only way out of the depot is the road.
+  const { east, reach, yard, back } = TOWN, half = 7.2
+  chain([[-X, -reach], [east, -reach], [east, -half], [east - 2, -yard], [back, -yard], [back, yard], [east - 2, yard], [east, half], [east, reach], [-X, reach]].map(([x, z]) => ({ x, z: z + z0 })), 0.6)
+  const sites: Site[] = def.sites.map(([kind, x, z, turn = 0, size = 1]) => ({ kind, x, z, yaw: turn * Math.PI / 180, size }))
+  for (const s of sites) solid(s.kind, s, s.yaw, s.size)
+
+  const river = def.river ? spline(def.river.map(([x, z]) => ({ x, z })), 6) : [], rail = def.rail ? spline(def.rail.map(([x, z]) => ({ x, z })), 6) : []
+  const parapets: Wall[] = []
+  if (river.length) road.forEach((p, i) => {
+    if (!i || closest(river, p.x, p.z).d > 11) return
+    const q = road[i - 1], l = dist(p, q), nx = -(p.z - q.z) / l * 4.9, nz = (p.x - q.x) / l * 4.9
+    for (const s of [-1, 1]) parapets.push({ x0: q.x + nx * s, z0: q.z + nz * s, x1: p.x + nx * s, z1: p.z + nz * s, r: 0.25 })
+  })
+  walls.push(...parapets)
+
+  const apart = (p: Point, w: Wall) => closest([{ x: w.x0, z: w.z0 }, { x: w.x1, z: w.z1 }], p.x, p.z).d - w.r
+  const offTracks = (p: Point, gap: number, not?: Track) => tracks.every(t => t === not || closest(t.pts, p.x, p.z).d - t.width / 2 > gap)
+  const inTown = (p: Point, gap: number) => p.x < TOWN.east + gap && Math.abs(p.z - z0) < TOWN.reach + gap
+  /** Clear ground: nothing solid, no track, stop, water or rail within `gap` metres. */
+  const clear = (p: Point, gap: number) => offTracks(p, gap) && walls.every(w => apart(p, w) > gap) && !inTown(p, gap + 6) && stops.every(s => dist(s, p) > 11 + gap && dist(s.at, p) > 15 + gap)
+    && sites.every(s => dist(s, p) > (s.kind === 'pond' || s.kind === 'playa' || s.kind === 'oasis' || s.kind === 'mesa' || s.kind === 'saucer' ? s.size : 5) + gap)
+    && signs.every(s => dist(s, p) > 4 + gap) && (!river.length || closest(river, p.x, p.z).d > 7 + gap) && (!rail.length || closest(rail, p.x, p.z).d > 2.5 + gap)
+  const rock = (x: number, z: number, r: number) => { rocks.push({ x, z, r, height: r * (0.9 + next() * 0.7), seed: Math.floor(next() * 1e6) }); wall(x, z, x, z, r * 0.92) }
+  for (const t of tracks) if (t.shut) {
+    const { at: e, yaw, kind } = t.shut, fx = Math.sin(yaw), fz = Math.cos(yaw), sx = fz, sz = -fx
+    // The cutting follows the track, wherever that bends, and leaves every other track open.
+    const l = length(t.pts), put = (p: Point, r: number) => { if (offTracks(p, r + 0.8, t) && !inTown(p, r)) rock(p.x, p.z, r) }
+    for (let s = -30; s <= 0; s += 4.2) { const p = along(t.pts, l + s), ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw); for (const side of [-1, 1]) put({ x: p.x + ux * side * 7.4, z: p.z + uz * side * 7.4 }, 2.4 + next() * 0.7) }
+    for (let s = 4; s <= 12; s += 4) for (const side of [-1, 1]) put({ x: e.x + fx * s + sx * side * 7.4, z: e.z + fz * s + sz * side * 7.4 }, 2.6 + next() * 0.7)
+    for (let s = -6; s <= 6; s += 4) put({ x: e.x + fx * 13 + sx * s, z: e.z + fz * 13 + sz * s }, 2.8) // the way on, closed
+    if (kind === 'rockfall') for (const s of [-4.2, 0, 4.2]) put({ x: e.x + sx * s, z: e.z + sz * s }, 2.5 + next() * 0.4)
+    else wall(e.x - sx * 6.4, e.z - sz * 6.4, e.x + sx * 6.4, e.z + sz * 6.4, kind === 'roadblock' ? 0.7 : 1.4)
+  }
+  // Signposts stand beside the way in to a delivery, as near the road as they can without any of the board hanging over a track.
+  const signs: Sign[] = []
+  tracks.filter(t => t.role === 'loop').forEach((t, i) => {
+    const { place: name } = stops[i], half = name.length * 0.32 + 1.3
+    for (const pts of [t.pts, [...t.pts].reverse()]) {
+      const spots = Array.from({ length: 26 * 6 }, (_, k) => { const a = along(pts, 3 + Math.floor(k / 6)), off = (5.4 + Math.floor(k % 6 / 2)) * (k % 2 ? 1 : -1); return { x: a.x + Math.cos(a.yaw) * off, z: a.z - Math.sin(a.yaw) * off, yaw: a.yaw } })
+      const at = spots.find(s => [-1, -0.5, 0, 0.5, 1].every(u => { const p = { x: s.x + Math.sin(s.yaw) * half * u, z: s.z + Math.cos(s.yaw) * half * u }; return offTracks(p, 2.4) && walls.every(w => apart(p, w) > 1.2) && dist(p, stops[i]) > BAY + 1 && (!river.length || closest(river, p.x, p.z).d > 8) && (!rail.length || closest(rail, p.x, p.z).d > 4) }))
+      if (at) signs.push({ ...at, place: name, r: 0.25, dx: 0, dz: 0, down: false, wobble: 0 })
+    }
+  })
+  const poles: Point[] = []
+  if (def.poles) for (let d = 60; d < total - 10; d += 34) {
+    const a = along(road, d), p = { x: a.x + Math.cos(a.yaw) * 8.6, z: a.z - Math.sin(a.yaw) * 8.6 }
+    if (clear(p, 1.2)) { poles.push(p); wall(p.x, p.z, p.x, p.z, 0.25) }
+  }
+  const scatter = (n: number, ok: (p: Point) => boolean) => { const out: Point[] = []; for (let tries = 0; out.length < n && tries < n * 30; tries++) { const p = { x: pick(-X + 12, X - 12), z: pick(-Z + 12, Z - 12) }; if (ok(p)) out.push(p) } return out }
+  for (const p of scatter(def.rocks, p => clear(p, 6))) rock(p.x, p.z, 1.2 + next() * 2)
+  const cacti = scatter(def.cacti, p => clear(p, 2.6)).map(p => ({ ...p, r: 0.4, dx: 0, dz: 0, down: false, wobble: 0 }))
+  return { def, tracks, road, stops, sites, signs, start: { x: DEPOT_X, z: z0, yaw: Math.PI / 2 }, rocks, walls, poles, river, parapets, rail, route, cacti }
+}
+
+/** The desert as the truck feels it, and the tracks across it. */
 export class Terrain implements Ground {
   readonly level: Level
   /** Walls that move, if anything ever does. */
   movers: Wall[] = []
-  private posts: Post[] = []
-  constructor(level: Level) { this.level = level }
+  private boxes: { track: Track; x0: number; x1: number; z0: number; z1: number }[]
+  private posts: Post[]
+  constructor(level: Level) {
+    this.level = level; this.posts = [...level.cacti, ...level.signs]
+    this.boxes = level.tracks.map(track => { const xs = track.pts.map(p => p.x), zs = track.pts.map(p => p.z); return { track, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) } })
+  }
   heightAt() { return 0 }
-  postsNear() { return this.posts }
-  wallsNear(x: number, z: number) { return this.level.walls.filter(w => x > Math.min(w.x0, w.x1) - 6 && x < Math.max(w.x0, w.x1) + 6 && z > Math.min(w.z0, w.z1) - 6 && z < Math.max(w.z0, w.z1) + 6) }
-  /** The nearest track, how far off it is and where. ponytail: checks every segment (a few hundred); add a grid if levels get much bigger. */
+  postsNear(x: number, z: number) { return this.posts.filter(c => !c.down && Math.abs(c.x - x) < 7 && Math.abs(c.z - z) < 7) }
+  wallsNear(x: number, z: number) { return this.level.walls.filter(w => { const m = 5 + w.r; return x > Math.min(w.x0, w.x1) - m && x < Math.max(w.x0, w.x1) + m && z > Math.min(w.z0, w.z1) - m && z < Math.max(w.z0, w.z1) + m }) }
+  /** The nearest track, how far off it is and where. */
   nearest(x: number, z: number) {
     let best = { d: Infinity, x: 0, z: 0, track: this.level.tracks[0] }
-    for (const t of this.level.tracks) { const c = closest(t.pts, x, z); if (c.d - t.width / 2 < best.d) best = { ...c, d: c.d - t.width / 2, track: t } }
+    for (const { track, x0, x1, z0, z1 } of this.boxes) {
+      const half = track.width / 2
+      if (Math.max(x0 - x, x - x1, z0 - z, z - z1) - half > best.d) continue // the whole track is further away than the best so far
+      const c = closest(track.pts, x, z)
+      if (c.d - half < best.d) best = { ...c, d: c.d - half, track }
+    }
     return best
   }
   kindAt(x: number, z: number): SurfaceKind {
-    const n = this.nearest(x, z)
-    return n.d > 0 ? 'sand' : n.track.kind
+    const n = this.nearest(x, z), { river, def, start } = this.level
+    if (n.d <= 0 && n.track.kind === 'tarmac') return 'tarmac'
+    if (river.length && closest(river, x, z).d < 5.4) return 'water' // the road has bridges, but the dirt has to ford it
+    if (n.d <= 0) return 'dirt'
+    return x < TOWN.east && Math.abs(z - def.road[0][1]) < TOWN.yard && x > start.x - 30 ? 'tarmac' : 'sand' // the depot yard is paved
   }
   surfaceAt(x: number, z: number): Surface {
     const s = SURFACE[this.kindAt(x, z)], snow = this.level.def.snow

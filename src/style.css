@@ -136,5 +136,5 @@ mark { background: var(--yellow); color: var(--ink); padding: 0 .4em; }
   .time { left: calc(var(--gap) + var(--l)); translate: 0; top: calc(var(--gap) + var(--t) + clamp(40px, 8.4vmin, 74px)); }
   .toast { top: calc(var(--gap) * 2 + var(--t) + clamp(84px, 18vmin, 150px)); }
 }
-@media (max-height: 480px) and (orientation: landscape) { .keys { display: none; } .lockup { width: min(46vw, 104vh); } .level { font-size: 13px; } .sheet > div { width: min(92vw, 560px); gap: 7px; padding: 12px 22px; } .won i { font-size: 30px; } .big { min-height: 40px; } }
+@media (max-height: 480px) and (orientation: landscape) { .keys { display: none; } .lockup { width: min(46vw, 104vh); } .level { font-size: 13px; } .sheet > div { width: min(92vw, 560px); gap: 7px; padding: 12px 22px; } .won i { font-size: 30px; } .big { min-height: 40px; } dl { grid-template-columns: 1fr 1fr; column-gap: 26px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

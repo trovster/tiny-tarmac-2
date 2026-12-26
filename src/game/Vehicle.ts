@@ -35,8 +35,8 @@ export interface Ground {
   wallsNear(x: number, z: number): Wall[]
 }
 export interface Wheel { surface: Surface; mount: Vector3; length: number; compression: number; grounded: boolean; point: Vector3; load: number; skid: number }
-/** What happened in the last step. wall and post: closing speed (m/s). felled: lampposts knocked down. */
-export interface VehicleEvents { wall: number; post: number; bump: number; felled: Post[] }
+/** What happened in the last step. wall and post: closing speed (m/s). hit: the wall that was hit hardest. felled: lampposts knocked down. */
+export interface VehicleEvents { wall: number; hit?: Wall; post: number; bump: number; felled: Post[] }
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -233,7 +233,9 @@ export class Vehicle {
         nx = -dz / l * s; nz = dx / l * s
         depth = hw + w.r - Math.min((ax - w.x0) * nx + (az - w.z0) * nz, (bx - w.x0) * nx + (bz - w.z0) * nz)
       }
+      const before = this.events.wall
       this.impact(new Vector3(nx, 0, nz), new Vector3(ca[0] - nx * hw - px, 0, ca[1] - nz * hw - pz), depth, 'wall')
+      if (this.events.wall > before) this.events.hit = w
     }
   }
 

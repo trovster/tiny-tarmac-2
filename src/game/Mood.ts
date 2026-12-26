@@ -1,6 +1,6 @@
 import { Color, DirectionalLight, HemisphereLight, PCFShadowMap, Vector3 } from 'three'
 import type { Scene, WebGLRenderer } from 'three'
-import type { Mood as Id } from '../world/Terrain'
+import type { Mood as Id } from '../world/Levels'
 
 interface Mood { sun: number; power: number; from: [number, number, number]; sky: number; earth: number; fill: number; back: number; leaves: number; glow: number; haze: string }
 /** The four kinds of light. `from` is where the sun is; `haze` tints the edges of the picture (style.css). */

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
+import { Raycaster, Vector3 } from 'three'
 import { modules } from './harness.mjs'
 
-const { server, result: [{ Vehicle }, T, R, { Bot }, { stickDrive }, Storage, { unlocked }, { RIG, clearance, gap, tilt }] } =
-  await modules(['game/Vehicle', 'world/Terrain', 'game/Run', 'game/Bot', 'game/Input', 'game/Storage', 'ui/UI', 'game/Rig'])
+const { server, result: [{ Vehicle }, T, R, { Bot }, { stickDrive }, Storage, { unlocked }, { Truck }] } =
+  await modules(['game/Vehicle', 'world/Terrain', 'game/Run', 'game/Bot', 'game/Input', 'game/Storage', 'ui/UI', 'models'])
 after(() => server.close())
 const DT = 1 / 120, idle = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }
 const open = { surfaceAt: () => ({ grip: 1, drag: 1 }), heightAt: () => 0, postsNear: () => [], wallsNear: () => [] }
@@ -18,51 +19,90 @@ function drive(v, seconds, input = idle, world = open, each) {
 /** A swerve: hard one way, then hard the other. */
 const flick = t => ({ steer: t < 0.7 ? 1 : t < 1.4 ? -1 : 0, throttle: 1 })
 const level = id => T.LEVELS.find(l => l.id === id)
+const LEVELS = T.LEVELS.map(def => { const lv = T.buildLevel(def); return { def, lv, terrain: new T.Terrain(lv), total: T.length(lv.road) } })
+const only = (lv, role) => lv.tracks.filter(t => t.role === role)
 
 test('levels: the road runs inside the walls, and every stop is on a loop off it', () => {
-  for (const def of T.LEVELS) {
-    const lv = T.buildLevel(def), terrain = new T.Terrain(lv)
+  for (const { def, lv, terrain } of LEVELS) {
     assert(lv.road.every(p => Math.abs(p.x) < T.WORLD.x - 20 && Math.abs(p.z) < T.WORLD.z - 20), def.id)
     assert.equal(lv.stops.length, T.STOPS)
     for (const s of lv.stops) assert(terrain.nearest(s.x, s.z).d < 1, `${def.id}: stop ${s.x},${s.z} is off the tracks`)
     assert.deepEqual(T.buildLevel(def).stops, lv.stops, 'always the same level')
   }
 })
-test('levels: shortcuts really are shorter, and the right number are dead ends', () => {
-  for (const def of T.LEVELS) {
-    const lv = T.buildLevel(def), cuts = lv.tracks.slice(1 + T.STOPS * 2)
-    assert.equal(cuts.length, def.shortcuts, def.id)
-    assert.equal(cuts.filter(t => t.shut).length, def.deadEnds, def.id)
-    for (const t of cuts.filter(t => !t.shut)) {
-      const [a, b] = [t.pts[0], t.pts.at(-1)]
+test('levels: no two have the same road, even turned over, or the same deliveries', () => {
+  const line = (lv, flip) => Array.from({ length: 21 }, (_, i) => T.along(lv.road, i / 20 * T.length(lv.road))).map(p => ({ x: p.x, z: p.z * flip }))
+  for (const [i, a] of LEVELS.entries()) for (const b of LEVELS.slice(i + 1)) {
+    for (const flip of [1, -1]) { const other = line(b.lv, flip), apart = line(a.lv, 1).reduce((s, p, k) => s + T.dist(p, other[k]), 0) / 21; assert(apart > 60, `${a.def.id} and ${b.def.id} are only ${apart.toFixed(0)} m apart`) }
+    assert.notDeepEqual(a.lv.stops.map(s => s.place), b.lv.stops.map(s => s.place))
+  }
+})
+test('levels: nothing solid stands on a track you can use', () => {
+  for (const { def, lv } of LEVELS) for (const t of lv.tracks.filter(t => !t.shut)) for (const p of t.pts) for (const w of lv.walls)
+    assert(T.closest([{ x: w.x0, z: w.z0 }, { x: w.x1, z: w.z1 }], p.x, p.z).d - w.r > t.width / 2, `${def.id}: a wall on a ${t.role} at ${p.x.toFixed(0)},${p.z.toFixed(0)}`)
+})
+test('rivers: bridges on the road are dry, dirt tracks ford the water, and nothing solid stands in it', () => {
+  const wet = LEVELS.filter(({ lv }) => lv.river.length); assert(wet.length >= 3)
+  let fords = 0
+  for (const { def, lv, terrain } of wet) {
+    const over = t => t.pts.filter(p => T.closest(lv.river, p.x, p.z).d < 4)
+    assert(over(lv.tracks[0]).length, `${def.id}: the road never crosses the river`)
+    for (const p of over(lv.tracks[0])) assert.equal(terrain.kindAt(p.x, p.z), 'tarmac', def.id)
+    for (const t of lv.tracks.slice(1)) for (const p of over(t)) { assert.equal(t.role, 'cut', `${def.id}: a ${t.role} in the river`); assert.equal(terrain.kindAt(p.x, p.z), 'water'); fords++ }
+    for (const w of lv.walls) if (!lv.parapets.includes(w) && Math.abs(w.x0) < T.WORLD.x - 5 && Math.abs(w.z0) < T.WORLD.z - 5) assert(T.closest(lv.river, w.x0, w.z0).d - w.r > 6, `${def.id}: something stands in the river at ${w.x0.toFixed(0)},${w.z0.toFixed(0)}`)
+  }
+  assert(fords)
+})
+test('levels: shortcuts really are shorter, and none of them misses a delivery', () => {
+  for (const { def, lv, total } of LEVELS) {
+    const cuts = only(lv, 'cut'); assert(cuts.length >= 2, def.id)
+    for (const [i, t] of cuts.entries()) {
+      const [from, to] = def.cuts[i], [a, b] = [t.pts[0], t.pts.at(-1)]
       assert(T.closest(lv.road, a.x, a.z).d < 0.5 && T.closest(lv.road, b.x, b.z).d < 0.5, 'joins the road at both ends')
-      const near = q => lv.road.reduce((best, p, i) => Math.hypot(p.x - q.x, p.z - q.z) < Math.hypot(lv.road[best].x - q.x, lv.road[best].z - q.z) ? i : best, 0), start = near(a), end = near(b)
-      assert(T.length(lv.road.slice(start, end + 1)) > T.length(t.pts) + 40, `${def.id}: a shortcut that saves nothing`)
+      assert((to - from) * total > T.length(t.pts) + 30, `${def.id}: a shortcut that saves nothing`)
+      assert(!def.stops.some(([at]) => at > from && at < to), `${def.id}: a shortcut past a delivery`)
     }
   }
 })
-test('levels: a dead end really is shut, and has no way round', () => {
-  for (const def of T.LEVELS.filter(l => l.deadEnds)) {
-    const lv = T.buildLevel(def), terrain = new T.Terrain(lv)
-    for (const t of lv.tracks.filter(t => t.shut)) {
-      const { at, yaw } = t.shut, v = new Vehicle()
-      for (const sway of [0, 0.5, -0.5]) {
-        v.reset(at.x - Math.sin(yaw) * 30, at.z - Math.cos(yaw) * 30, yaw); v.setBoxes(0)
-        drive(v, 14, tt => ({ throttle: 1, steer: sway * Math.sin(tt) }), terrain)
-        const past = (v.position.x - at.x) * Math.sin(yaw) + (v.position.z - at.z) * Math.cos(yaw)
-        assert(past < 4, `${def.id}: drove ${past.toFixed(1)} m past a ${t.shut.kind}`)
+test('levels: there are plenty of dead ends, each really is shut, and none has a way round', () => {
+  for (const { def, lv, terrain } of LEVELS) {
+    const spurs = only(lv, 'spur'); assert(spurs.length >= 5 && spurs.every(t => t.shut), def.id)
+    for (const t of spurs) {
+      const { at, yaw, kind } = t.shut, v = new Vehicle(), from = T.along(t.pts, T.length(t.pts) - 22), past = () => (v.position.x - at.x) * Math.sin(yaw) + (v.position.z - at.z) * Math.cos(yaw)
+      for (const sway of [0, 0.6, -0.6]) {
+        v.reset(from.x, from.z, from.yaw); v.setBoxes(0)
+        drive(v, 9, tt => ({ throttle: 1, steer: sway * Math.sin(tt) }), terrain, v => assert(past() < 4 && Math.hypot(v.position.x - at.x, v.position.z - at.z) < 40, `${def.id}: got ${past().toFixed(1)} m past a ${kind}`))
       }
     }
   }
 })
-test('surfaces: tarmac grips, dirt is looser, sand drags, and snow takes grip from all of them', () => {
-  const lv = T.buildLevel(level('dust')), t = new T.Terrain(lv), road = lv.road[40], dirt = lv.tracks[1].pts[3]
-  assert.equal(t.kindAt(road.x, road.z), 'tarmac'); assert.equal(t.kindAt(dirt.x, dirt.z), 'dirt'); assert.equal(t.kindAt(0, 400), 'sand')
-  const g = (x, z) => t.surfaceAt(x, z)
-  assert(g(road.x, road.z).grip > g(dirt.x, dirt.z).grip && g(dirt.x, dirt.z).grip > g(0, 400).grip)
-  assert(g(road.x, road.z).drag < g(dirt.x, dirt.z).drag && g(dirt.x, dirt.z).drag < g(0, 400).drag)
-  const snowy = new T.Terrain(T.buildLevel(level('christmas'))), r = snowy.level.road[40]
-  assert(snowy.surfaceAt(r.x, r.z).grip < 0.8)
+test('depot: houses on three sides, so the road is the only way out', () => {
+  for (const { def, lv, terrain } of LEVELS) for (const yaw of [-Math.PI / 2, 0, Math.PI, -2.4, -0.7]) { // west, south, north and between
+    const v = new Vehicle(); v.reset(lv.start.x, lv.start.z, yaw)
+    drive(v, 9, { throttle: 1 }, terrain, ({ position: p }) => assert(p.x > T.TOWN.east || p.x > T.TOWN.back && Math.abs(p.z - lv.start.z) < T.TOWN.yard, `${def.id}: into the houses at ${p.x.toFixed(0)},${p.z.toFixed(0)}`))
+  }
+})
+test('signposts: one beside each way in to every delivery, off the roads, pointing down the track', () => {
+  for (const { def, lv, terrain } of LEVELS) {
+    assert.equal(lv.signs.length, T.STOPS * 2, def.id)
+    for (const [i, t] of only(lv, 'loop').entries()) for (const [k, pts] of [t.pts, [...t.pts].reverse()].entries()) {
+      const s = lv.signs[i * 2 + k], half = s.place.length * 0.32 + 1.3, what = `${def.id}: the ${s.place} sign at ${s.x.toFixed(0)},${s.z.toFixed(0)}`
+      assert.equal(s.place, lv.stops[i].place); assert(T.dist(s, pts[0]) < 22, `${what} is ${T.dist(s, pts[0]).toFixed(0)} m from the turning`)
+      for (let u = -1; u <= 1; u += 0.1) assert(terrain.nearest(s.x + Math.sin(s.yaw) * half * u, s.z + Math.cos(s.yaw) * half * u).d > 1.3, `${what} is over a track`)
+      const near = (x, z) => T.dist({ x, z }, lv.stops[i]); assert(near(s.x + Math.sin(s.yaw), s.z + Math.cos(s.yaw)) < near(s.x, s.z), `${what} points the wrong way`)
+    }
+  }
+})
+test('surfaces: tarmac grips, dirt is looser, sand drags, water drags more, and snow takes grip from all of them', () => {
+  const { lv, terrain: t } = LEVELS[0], road = lv.road[40], dirt = only(lv, 'loop')[0].pts[4], sand = { x: 0, z: -200 }
+  assert.deepEqual([road, dirt, sand].map(p => t.kindAt(p.x, p.z)), ['tarmac', 'dirt', 'sand'])
+  const [a, b, c] = [road, dirt, sand].map(p => t.surfaceAt(p.x, p.z))
+  assert(a.grip > b.grip && b.grip > c.grip && a.drag < b.drag && b.drag < c.drag)
+  const canyon = LEVELS[2], wet = canyon.lv.river.filter(p => canyon.terrain.nearest(p.x, p.z).d > 8), over = canyon.lv.road.filter(p => T.closest(canyon.lv.river, p.x, p.z).d < 3)
+  assert(wet.length && wet.every(p => canyon.terrain.kindAt(p.x, p.z) === 'water' && canyon.terrain.surfaceAt(p.x, p.z).drag > c.drag))
+  assert(over.length && over.every(p => canyon.terrain.kindAt(p.x, p.z) === 'tarmac'), 'the bridges are dry')
+  const snowy = LEVELS[4], r = snowy.lv.road[40]
+  assert(snowy.terrain.surfaceAt(r.x, r.z).grip < 0.8)
 })
 test('surfaces: the same truck is slower on sand than on tarmac', () => {
   const top = kind => { const v = truck(5), w = { ...open, surfaceAt: () => ({ tarmac: { grip: 1, drag: 1 }, sand: { grip: 0.7, drag: 11 } })[kind] }; drive(v, 14, { throttle: 1 }, w); return v.speed }
@@ -81,15 +121,23 @@ test('truck: a full load leans further, and neither ever topples', () => {
   const empty = peak(0), full = peak(5)
   assert(empty > 0.1 && full > empty * 1.2, `${empty} / ${full}`)
 })
-test('truck: the wheels never come through the bed, however hard it wobbles', () => {
-  assert(clearance(RIG.maxTilt) > 0, 'no clearance at the largest tilt that is drawn')
-  // Tiny Tarmac drew the bed at the height of the wheels and the full compression: that is what pushed them through.
-  assert(gap(0.39, RIG.maxTilt, { ...RIG, raise: 0, under: 0.7, travel: 0.4 }) < 0)
-  // Flick a truck at speed, on grippy and slippery ground, empty and full, and check the gap every step.
-  for (const grip of [1, 0.5]) for (const n of [0, 5]) {
-    const v = truck(n, 12), world = { ...open, surfaceAt: () => ({ grip, drag: 1 }) }; let least = Infinity, compression = 0
-    drive(v, 4, flick, world, v => { for (const w of v.wheels) { least = Math.min(least, gap(w.compression, tilt(v.lean, v.roll))); compression = Math.max(compression, w.compression) } })
-    assert(least > 0, `a wheel came ${(-least).toFixed(2)} m through the bed (grip ${grip}, ${n} boxes, suspension ${compression.toFixed(2)} m)`)
+test('wheels: nothing shows through the bed, however hard the truck rocks', () => {
+  const model = new Truck(), ray = new Raycaster(), down = new Vector3(), at = new Vector3()
+  /** Looks straight down on an empty bed: the first thing to be seen has to be the planks. */
+  const check = (v, what) => {
+    model.update(v, 1, DT, 0, 0); model.root.updateMatrixWorld(true)
+    const bed = model.root.children[1]
+    for (let x = -1.3; x <= 1.31; x += 0.2) for (const z of [-3.4, -2.7, -2.45, -2.2, -1.95, -1.7, -0.6, 0.6, 1.3]) {
+      bed.localToWorld(at.set(x, 2.5, z)); down.set(0, -1, 0).transformDirection(bed.matrixWorld)
+      ray.set(at, down)
+      const [hit] = ray.intersectObject(model.root).filter(h => h.object.visible)
+      assert(hit.object.parent === bed && Math.abs(bed.worldToLocal(hit.point).y - 1.12) < 0.02, `${what}: something shows through the bed at ${x.toFixed(2)}, ${z}`)
+    }
+  }
+  for (const n of [0, 5]) {
+    const v = truck(n, 12); let k = 0
+    check(v, 'level')
+    drive(v, 4, flick, open, v => { if (k++ % 6 === 0) check(v, `${n} boxes, lean ${v.lean.toFixed(2)}`) })
   }
 })
 
@@ -118,16 +166,39 @@ test('run: a hard hit loses one package onto a track, and the arrow points to it
   r.vehicle.reset(0, wall.z0 - 20, 0); r.vehicle.velocity.z = 12
   for (let t = 0; t < 3 && !r.lost; t += DT) r.step(DT, { ...idle, throttle: 1 })
   for (let t = 0; t < 0.5; t += DT) r.step(DT, idle)
-  assert.equal(r.lost, 1); assert.equal(r.onboard, 4)
+  assert.equal(r.lost, 1); assert.equal(r.onboard, 4); assert.equal(r.hits.pole, 0, 'only a pole is billed')
   const [p] = r.dropped; assert.deepEqual([r.target.x, r.target.z], [p.x, p.z]); assert(r.terrain.nearest(p.x, p.z).d < 0.5)
   assert(!r.level.tracks.some(t => t.shut && t.pts.slice(-4).some(q => Math.hypot(q.x - p.x, q.z - p.z) < 3)), 'dropped into a dead end')
   r.dropped.forEach(d => { d.age = 2 }); place(r, p); assert.equal(r.onboard, 5); assert.equal(r.dropped.length, 0)
 })
-test('run: far from every track for a few seconds is lost, and the arrow points back to the road', () => {
+test('run: a cactus goes over with a thump, once, and costs a repair but no package', () => {
+  const r = new R.Run(T.LEVELS[0]), c = r.level.cacti.find(c => r.level.walls.every(w => T.closest([{ x: w.x0, z: w.z0 }, { x: w.x1, z: w.z1 }], c.x, c.z).d - w.r > 25)), felled = []
+  r.vehicle.reset(c.x, c.z - 9, 0); r.vehicle.velocity.z = 10
+  for (let t = 0; t < 2; t += DT) { r.step(DT, { ...idle, throttle: 1 }); felled.push(...r.events.splice(0).filter(e => e.type === 'bill' && e.bill === 'cactus' && e.at.x === c.x && e.at.z === c.z)) }
+  assert.equal(felled.length, 1); assert(c.down); assert.equal(r.owed, 50 * r.level.cacti.filter(p => p.down).length); assert.equal(r.lost, 0); assert.equal(r.onboard, 5)
+})
+test('run: a signpost goes over too, and you owe its owner, but it costs no package', () => {
+  const r = new R.Run(T.LEVELS[0]), [s] = r.level.signs, x = Math.sin(s.yaw), z = Math.cos(s.yaw)
+  r.vehicle.reset(s.x - x * 7, s.z - z * 7, s.yaw); r.vehicle.velocity.set(x * 9, 0, z * 9)
+  for (let t = 0; t < 1; t += DT) r.step(DT, idle)
+  assert(s.down); assert.equal(r.hits.sign, 1); assert.equal(r.owed, 100); assert.equal(r.lost, 0); assert.equal(r.onboard, 5)
+})
+test('run: crashing into a telegraph pole loses a package and brings a bill from the council, every time', () => {
+  for (const def of T.LEVELS.filter(l => l.poles)) {
+    const r = new R.Run(def), p = r.level.poles[3], n = T.closest(r.level.road, p.x, p.z), x = (p.x - n.x) / n.d, z = (p.z - n.z) / n.d
+    for (const times of [1, 2]) {
+      r.vehicle.reset(p.x - x * 12, p.z - z * 12, Math.atan2(x, z)); r.vehicle.velocity.set(x * 10, 0, z * 10)
+      for (let t = 0; t < 2; t += DT) r.step(DT, idle)
+      assert.equal(r.hits.pole, times); assert.equal(r.owed, 200 * times); assert.equal(r.lost, times); assert.equal(r.onboard, 5 - times)
+    }
+    assert(r.events.some(e => e.type === 'knock' && e.bill === 'pole'))
+  }
+})
+test('run: far from every track for a few seconds is lost, but the arrow stays on the delivery', () => {
   const r = new R.Run(T.LEVELS[0]), p = { x: 0, z: -200 }
   assert(r.terrain.nearest(p.x, p.z).d > T.LOST, 'pick a point further from the road')
   place(r, p); for (let t = 0; t < 3; t += DT) r.step(DT, idle)
-  assert(r.astray); assert.equal(r.target.kind, 'road')
+  assert(r.astray); assert.deepEqual([r.target.kind, r.target.x, r.target.z], ['stop', r.level.stops[0].x, r.level.stops[0].z])
   assert(r.events.some(e => e.type === 'lost'))
   place(r, r.level.road[30]); r.step(DT, idle)
   assert(!r.astray); assert.equal(r.target.kind, 'stop')
@@ -146,7 +217,7 @@ test('the bot finishes every level in the par time, without dropping a package o
   for (const def of T.LEVELS) {
     const r = new R.Run(def), bot = new Bot(r)
     while (!r.done && r.time < def.par * 2) { r.step(DT, bot.input(DT)); assert(!r.astray, `${def.id}: the bot got lost`) }
-    assert(r.done, `${def.id} not finished`); assert.equal(r.lost, 0)
+    assert(r.done, `${def.id} not finished`); assert.equal(r.lost, 0); assert.equal(r.owed, 0)
     assert(r.time <= def.par && r.time > def.par * 0.9, `${def.id}: par ${def.par} but the bot took ${r.time.toFixed(1)}`)
   }
 })

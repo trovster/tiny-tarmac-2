@@ -9,8 +9,16 @@ const GRACE = 1 // seconds before another package can be lost
 const LAND = 0.9 // seconds a dropped package spends in the air
 export const starsFor = (def: LevelDef, time: number, lost: number) => [true, time <= def.par, lost === 0]
 
+/** What you pay for hitting, how much (£), and why. */
+export const BILLS = {
+  cactus: { cost: 50, why: 'The truck needs fixing' }, // or a tree, in the snow
+  sign: { cost: 100, why: 'You owe the owner' },
+  pole: { cost: 200, why: 'Bill from the council' },
+}
+export type Bill = keyof typeof BILLS
+
 export interface Pack extends Point { id: number; age: number; from?: Point }
-export type RunEvent = { type: 'pickup' | 'drop' | 'done' | 'bump' | 'knock' | 'lost' | 'found'; at: Point; power?: number; pack?: Pack; stop?: number }
+export type RunEvent = { type: 'pickup' | 'drop' | 'done' | 'bump' | 'knock' | 'bill' | 'lost' | 'found'; at: Point; power?: number; pack?: Pack; stop?: number; bill?: Bill }
 
 /** One delivery run: the whole game without any drawing. The truck starts with every package aboard. */
 export class Run {
@@ -27,6 +35,8 @@ export class Run {
   dropped: Pack[] = []
   /** Packages thrown off by hard hits. */
   lost = 0
+  /** How many of each thing you have hit and have to pay for. */
+  readonly hits: Record<Bill, number> = { cactus: 0, sign: 0, pole: 0 }
   /** True once you have been far from every track for a while. */
   astray = false
   private away = 0
@@ -43,12 +53,13 @@ export class Run {
     this.vehicle.reset(s.x, s.z, s.yaw)
     this.vehicle.setBoxes(CAPACITY)
   }
+  /** Everything you have to pay (£). */
+  get owed() { return (Object.keys(BILLS) as Bill[]).reduce((sum, b) => sum + this.hits[b] * BILLS[b].cost, 0) }
   get onboard() { return this.vehicle.boxes }
-  /** Where the arrow points: a dropped package first, the road if you are lost, then the next delivery. */
-  get target(): Point & { kind: 'pack' | 'stop' | 'road' } {
+  /** Where the arrow points: a dropped package first, then the next delivery. */
+  get target(): Point & { kind: 'pack' | 'stop' } {
     const p = this.dropped[0]
     if (p) return { x: p.x, z: p.z, kind: 'pack' }
-    if (this.astray) { const n = this.terrain.nearest(this.vehicle.position.x, this.vehicle.position.z); return { x: n.x, z: n.z, kind: 'road' } }
     return { ...this.level.stops[Math.min(this.stop, STOPS - 1)], kind: 'stop' }
   }
   private emit(type: RunEvent['type'], more: Partial<RunEvent> = {}) { this.events.push({ type, at: { x: this.vehicle.position.x, z: this.vehicle.position.z }, ...more }) }
@@ -65,10 +76,11 @@ export class Run {
     for (const p of this.dropped) p.age += dt
     if (this.done) return
 
-    const { wall, bump } = v.events
+    const { wall, hit, bump, felled } = v.events
+    for (const c of felled) this.charge(this.level.signs.some(s => s === c) ? 'sign' : 'cactus', c)
     if (wall > 1) this.emit('bump', { power: wall })
     else if (bump > 0.8) this.emit('bump', { power: bump * 0.5 })
-    if (wall > KNOCK_SPEED) this.knock()
+    if (wall > KNOCK_SPEED) this.knock(hit && this.level.poles.find(p => p.x === hit.x0 && p.z === hit.z0))
 
     // Lost: a long way from every track for a few seconds.
     const far = this.terrain.lost(v.position.x, v.position.z)
@@ -95,16 +107,20 @@ export class Run {
       v.setBoxes(this.onboard + 1); this.emit('pickup', { pack: b })
     }
   }
-  /** Throws the top package onto the nearest track, clear of the truck and of other packages. */
-  private knock() {
-    if (this.grace > 0 || !this.onboard) return
+  private charge(bill: Bill, { x, z }: Point) { this.hits[bill]++; this.emit('bill', { bill, at: { x, z } }) }
+  /** A hard hit: a bill if it was a telegraph pole, and the top package lands on the nearest track, clear of the truck and of other packages. */
+  private knock(pole?: Point) {
+    if (this.grace > 0) return
+    this.grace = GRACE
+    if (pole) this.charge('pole', pole)
+    if (!this.onboard) return
     const { x, z } = this.vehicle.position
     const spot = this.terrain.trackNear(x, z, 8, p => !this.dropped.some(b => Math.hypot(b.x - p.x, b.z - p.z) < 3))
     const pack = { ...spot, id: ++this.ids, age: 0, from: { x, z } }
     this.dropped.push(pack)
     this.vehicle.setBoxes(this.onboard - 1)
-    this.grace = GRACE; this.lost++
-    this.emit('knock', { pack })
+    this.lost++
+    this.emit('knock', { pack, bill: pole && 'pole' })
   }
   /** Puts the truck back on the nearest track, facing along it. */
   recover() {

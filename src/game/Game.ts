@@ -1,8 +1,8 @@
 import { Group, Mesh, MeshBasicMaterial, Scene, Vector3, WebGLRenderer } from 'three'
 import { boxMesh, boxSize, Truck, vehicleMood, wrapBoxes } from '../models'
-import { dispose, DOCK, Scenery } from '../world/Scenery'
+import { dispose, Scenery } from '../world/Scenery'
 import { Batch, snow } from '../world/Shapes'
-import { UI, unlocked } from '../ui/UI'
+import { billed, UI, unlocked } from '../ui/UI'
 import { Bot } from './Bot'
 import { Overhead } from './Camera'
 import { headlights, Puffs, SkidMarks } from './Effects'
@@ -43,10 +43,10 @@ class Pointers {
     this.root.add(this.arrow, this.marker, this.ring)
   }
   update(run: Run, truck: Vector3, time: number, visible: boolean) {
-    const t = run.target, dx = t.x - truck.x, dz = t.z - truck.z, distance = Math.hypot(dx, dz) || 1, near = distance < 11 || run.done
-    this.arrow.visible = visible && !near; this.marker.visible = visible && !run.done && t.kind !== 'road'
-    this.tint.color.set(t.kind === 'stop' ? YELLOW : t.kind === 'road' ? 0xff7a1c : WHITE)
-    this.arrow.position.set(truck.x + dx / distance * 6.4, 4, truck.z + dz / distance * 6.4)
+    const t = run.target, distance = Math.hypot(t.x - truck.x, t.z - truck.z) || 1, dx = (t.x - truck.x) / distance, dz = (t.z - truck.z) / distance, near = distance < 11 || run.done
+    this.arrow.visible = visible && !near; this.marker.visible = visible && !run.done
+    this.tint.color.set(t.kind === 'stop' ? YELLOW : WHITE)
+    this.arrow.position.set(truck.x + dx * 6.4, 4, truck.z + dz * 6.4)
     this.arrow.rotation.y = Math.atan2(dx, dz); this.arrow.scale.setScalar(1.05 + Math.sin(time * 6) * 0.06)
     this.marker.position.set(t.x, (t.kind === 'stop' ? 4.4 : 2.4) + Math.abs(Math.sin(time * 4)) * 0.9, t.z); this.marker.rotation.y = time * 2
     this.ring.visible = visible && t.kind === 'pack'
@@ -60,7 +60,7 @@ class Pointers {
       const pop = b.from ? 1 : Math.min(1, b.age * 3)
       m.position.set(b.x, 0.02 + (1 - pop) * 3, b.z); m.scale.setScalar(ease(pop)); m.rotation.y = b.id * 1.3
     }
-    return near || !visible ? null : { x: this.arrow.position.x + dx / distance * 2.6, z: this.arrow.position.z + dz / distance * 2.6, metres: Math.max(10, Math.round(distance / 10) * 10) }
+    return near || !visible ? null : { x: this.arrow.position.x + dx * 2.6, z: this.arrow.position.z + dz * 2.6, metres: Math.max(10, Math.round(distance / 10) * 10) }
   }
   clear() { for (const m of this.boxes.values()) m.removeFromParent(); this.boxes.clear() }
 }
@@ -133,17 +133,19 @@ export class Game {
   private wake() {
     try { this.sound ??= new Sound(this.muted); this.sound.setActive(true) } catch { /* sound is optional */ }
   }
+  /** The truck's headlamps. They come on by themselves after dark, and L switches them. */
+  private lights(on: boolean) { this.beams.visible = on; this.truck.lights(on) }
   private mood(i: number) {
     const def = LEVELS[i], m = this.light.set(def.mood)
     this.scenery?.mood(m.glow); vehicleMood(m.glow)
-    this.beams.visible = m.glow > 0; this.beams.material.opacity = m.glow ** 2
+    this.lights(m.glow > 0); this.beams.material.opacity = m.glow ? m.glow ** 2 : 0.6
     const christmas = def.mood === 'christmas'
     snow.value = def.snow > 0 ? 1 : 0; wrapBoxes(christmas)
   }
   private load(run: Run) {
     this.run = run
     if (this.scenery) { this.scenery.root.removeFromParent(); dispose(this.scenery.root) }
-    this.scenery = new Scenery(run.level)
+    this.scenery = new Scenery(run.terrain)
     this.scene.add(this.scenery.root)
     this.flights.forEach(f => f.mesh.removeFromParent()); this.flights = []
     this.dock.clear(); this.pointers.clear(); this.skids.clear()
@@ -165,7 +167,7 @@ export class Game {
     this.wake(); this.sound?.play('tap')
     this.load(new Run(LEVELS[i])); this.mood(i); this.ui.play()
     this.view.update(this.run.vehicle, this.run.vehicle.position, 0, 0, true)
-    setTimeout(() => { if (this.mode === 'playing' && this.run.time < 1) this.tip('start', `Deliver all five ${this.ui.box}s. Shortcuts are risky`) }, 500)
+    setTimeout(() => { if (this.mode === 'playing' && this.run.time < 1) this.tip('start', `Deliver all five ${this.ui.box}s. Look for the signposts: other tracks can be dead ends`) }, 500)
   }
   pause() {
     if (this.mode === 'playing') { this.mode = 'paused'; this.ui.pause(); this.sound?.setActive(false) }
@@ -199,19 +201,23 @@ export class Game {
       case 'knock': {
         this.shown = Math.min(this.shown, n)
         const b = e.pack!
-        this.fly(boxSize(n), this.truck.slot(n), () => new Vector3(b.x, 0.05, b.z), 0.9, 6, () => { this.puffs.burst(b.x, 0.2, b.z, [0xd9b57a], 7, 0.4, 3, 0); if (!quiet) this.sound?.play('land') }, 1.7, 9)
-        if (!quiet) { this.sound?.play('knock'); this.view.shake(0.8); this.ui.toast('You dropped one! Go back for it', true) }
+        this.fly(boxSize(n), this.truck.slot(n), () => new Vector3(b.x, 0.05, b.z), 0.9, 6, () => { this.puffs.burst(b.x, 0.2, b.z, [this.scenery!.dust], 7, 0.4, 3, 0); if (!quiet) this.sound?.play('land') }, 1.7, 9)
+        if (!quiet) { this.sound?.play('knock'); this.view.shake(0.8); this.ui.toast(e.bill ? `${billed(e.bill)}. Go back for that ${this.ui.box}` : 'You dropped one! Go back for it', true) }
         break
       }
       case 'bump': if (!quiet && e.power! > 2) this.view.shake(e.power! * 0.09); break
       case 'drop': {
         this.shown = n
-        const p = this.run.level.stops[e.stop!], spot = new Vector3(p.x + 6.2, DOCK, p.z - 1.4 + (e.stop! % 2) * 0.6)
+        const p = this.run.level.stops[e.stop!], spot = new Vector3(p.door.x, 0.06, p.door.z)
         this.fly(boxSize(n), this.truck.slot(n), () => spot, 0.4, 3, () => { const m = boxMesh(1.05); m.position.copy(spot); m.rotation.y = e.stop! * 0.7; this.dock.add(m); if (!quiet) this.sound?.play('drop', n) }, 1.05, 4)
         if (!quiet && !this.run.done) this.ui.toast(`Delivered ${e.stop! + 1} of ${STOPS}`)
         break
       }
-      case 'lost': if (!quiet) this.ui.toast('Lost! Head back to the road', true); break
+      case 'bill':
+        this.puffs.burst(x, 1.2, z, e.bill === 'pole' ? [0x6b4f3a, 0x8a6547] : e.bill === 'sign' ? [WHITE, 0x8a6547] : this.run.def.snow ? [0xf4f8ff, 0x2f6f46] : [0x5f9450, 0x86b56a, 0xe8728f], 14, 0.24, 6)
+        if (!quiet) { this.view.shake(0.45); this.sound?.play('knock'); this.ui.toast(billed(e.bill!), true) }
+        break
+      case 'lost': if (!quiet) this.ui.toast('Lost? Follow the arrow', true); break
       case 'found': if (!quiet) this.ui.toast('Back on track'); break
       case 'done': this.puffs.burst(x, 2, z, [YELLOW, WHITE, 0x4f9a8f, 0xdf3b30], 40, 0.28, 11); this.ending = 1.5; break
     }
@@ -223,6 +229,7 @@ export class Game {
     if (this.input.consume('mute')) this.mute()
     if (this.input.consume('pause') && (this.mode === 'playing' || this.mode === 'paused')) this.pause()
     if (this.mode === 'paused' || document.hidden) return
+    if (this.input.consume('lights') && this.mode === 'playing') { this.lights(!this.beams.visible); this.sound?.play('tap') }
     if (this.input.consume('reset') && this.mode === 'playing') { this.run.recover(); this.view.update(this.run.vehicle, this.run.vehicle.position, 0, 0, true) }
     const s = this.run, v = s.vehicle
     this.time += dt; this.accumulator += dt
@@ -235,6 +242,7 @@ export class Game {
 
     this.truck.update(v, this.accumulator / STEP, dt, this.shown, this.time)
     this.beams.position.set(this.truck.root.position.x, 0, this.truck.root.position.z); this.beams.rotation.y = v.yaw
+    this.scenery!.update(dt, this.time, this.view.focus, this.view.reach)
     this.skids.update(v)
     this.smoke(dt)
     this.puffs.update(dt)
@@ -259,8 +267,8 @@ export class Game {
     this.adapt(raw)
   }
   private smoke(dt: number) {
-    const v = this.run.vehicle, f = v.forward, dust = this.run.def.snow ? 0xf4f6fb : 0xd9b57a
-    v.wheels.forEach((w, i) => { if (w.grounded && w.surface.drag > 2 && v.speed > 3 && Math.random() < dt * v.speed * 0.9) this.puffs.add(w.point.x, 0.2, w.point.z, dust, 0.4 + Math.random() * 0.5, 0.9, v.velocity.x * 0.1, 0.6, v.velocity.z * 0.1)
+    const v = this.run.vehicle, f = v.forward, dust = this.scenery!.dust
+    v.wheels.forEach((w, i) => { if (w.grounded && w.surface.drag > 2 && v.speed > 3 && Math.random() < dt * v.speed * 0.9) this.puffs.add(w.point.x, 0.2, w.point.z, w.surface.drag > 14 ? 0xcfeef0 : dust, 0.4 + Math.random() * 0.5, 0.9, v.velocity.x * 0.1, 0.6, v.velocity.z * 0.1)
       if (w.skid > 0.25 && w.grounded && Math.random() < dt * 26) this.puffs.add(w.point.x, 0.25, w.point.z, 0xf0ebe0, 0.32 + Math.random() * 0.4, 0.75, v.velocity.x * 0.18 + (i % 2 ? 1 : -1) * f.z * 0.6, 0.7, v.velocity.z * 0.18 - (i % 2 ? 1 : -1) * f.x * 0.6) })
     if (Math.random() < dt * (this.input.throttle && this.mode === 'playing' ? 9 : 2.5)) { // exhaust, from the stack behind the cab
       const x = v.position.x + f.x * 1.68 - f.z * 1.22, z = v.position.z + f.z * 1.68 + f.x * 1.22

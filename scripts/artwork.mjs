@@ -64,7 +64,9 @@ await run('document.fonts.ready.then(() => document.fonts.size)')
 await sleep(200)
 await shot('ui/logo.webp', 'webp', 90)
 
-// 3. Social card: the title screen without its buttons, a full truck mid-drive on the desert road.
+// 3. Social card: the title screen without its buttons, a full truck crossing the river on Canyon Pass.
+await open(URL_, 1200, 630)
+await run(`for (const id of ['dust', 'mesa']) localStorage.setItem('tt2:best:' + id, '{"time":1,"stars":[true,true,true]}')`) // so the title screen shows Canyon Pass
 await open(URL_, 1200, 630)
 await run(`new Promise((res, rej) => {
   const t0 = Date.now()
@@ -76,8 +78,8 @@ await run(`(() => {
   game.renderer.setAnimationLoop(null)
   game.ratio = 2; game.resize() // twice the size, for smooth edges
   let now = performance.now(); performance.now = () => now
-  const s = game.run, v = s.vehicle, R = s.level.road, i = 92 // ends just short of where a dirt road joins from the left
-  game.mood(1); s.level.road.length && v.reset(R[i].x, R[i].z, Math.atan2(R[i + 1].x - R[i].x, R[i + 1].z - R[i].z))
+  const s = game.run, v = s.vehicle, R = s.level.road, i = 58 // ends in the middle of the first bridge
+  game.mood(2); s.level.road.length && v.reset(R[i].x, R[i].z, Math.atan2(R[i + 1].x - R[i].x, R[i + 1].z - R[i].z))
   v.velocity.set(Math.sin(v.yaw) * 12, 0, Math.cos(v.yaw) * 12); game.boxes(5)
   game.bot = { input: () => { const p = v.position; let k = 0; for (let j = 0; j < R.length; j++) if (Math.hypot(R[j].x - p.x, R[j].z - p.z) < Math.hypot(R[k].x - p.x, R[k].z - p.z)) k = j; const a = R[Math.min(R.length - 1, k + 6)], e = Math.atan2(Math.sin(Math.atan2(a.x - p.x, a.z - p.z) - v.yaw), Math.cos(Math.atan2(a.x - p.x, a.z - p.z) - v.yaw)); return { steer: Math.max(-1, Math.min(1, -e * 1.8)), throttle: v.speed < 12 ? 1 : 0, brake: 0, handbrake: 0 } } }
   game.view.update(v, v.position, 0, game.aside, true)
