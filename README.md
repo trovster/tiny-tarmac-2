@@ -8,7 +8,7 @@
 <br>
 [Find out more](https://games.trovster.com/tiny-tarmac/2/)
 
-The sequel to [Tiny Tarmac](https://github.com/trovster/tiny-tarmac), out of town and into the desert. You start at the depot on the edge of town with every package already on the truck, and five places to deliver them. Houses stand on three sides of the yard, so the only way is out into the dust. Stay on the main road or try the dirt tracks: a few are shortcuts, but more of them end at a roadblock, a rock fall, a closed mine or a wreck, and if you wander too far from every track you are lost.
+The sequel to [Tiny Tarmac](https://games.trovster.com/tiny-tarmac/), out of town and into the desert. You start at the depot on the edge of town with every package already on the truck, and five places to deliver them. Houses stand on three sides of the yard, so the only way is out into the dust. Stay on the main road or try the dirt tracks: a few are shortcuts, but more of them end at a roadblock, a rock fall, a closed mine or a wreck, and if you wander too far from every track you are lost.
 
 - **Follow the arrow** to the next delivery. It points straight at the place, so the way there is up to you. Signposts mark the dirt tracks that lead to one. Drive into the yellow ring and stop: a package hops off.
 - **Tarmac** is fast and grippy, **dirt** is looser and slower, **sand** drags. In the snow nothing grips.
