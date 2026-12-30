@@ -6,7 +6,7 @@
 
 [![Play Tiny Tarmac 2](play-the-game.svg)](https://tiny-tarmac-2.games.trovster.com)
 <br>
-[Find out more](https://games.trovster.com/tiny-tarmac-2/)
+[Find out more](https://games.trovster.com/tiny-tarmac/2/)
 
 The sequel to [Tiny Tarmac](https://github.com/trovster/tiny-tarmac), out of town and into the desert. You start at the depot on the edge of town with every package already on the truck, and five places to deliver them. Houses stand on three sides of the yard, so the only way is out into the dust. Stay on the main road or try the dirt tracks: a few are shortcuts, but more of them end at a roadblock, a rock fall, a closed mine or a wreck, and if you wander too far from every track you are lost.
 
