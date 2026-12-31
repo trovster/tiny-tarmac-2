@@ -18,6 +18,8 @@ const TWO = `<circle cx="916" cy="126" r="10" stroke="none" fill="#26272d"/><tex
 const BORDER = `<text ${GLYPH} fill="#fff" stroke="#fff" stroke-width="50">2</text>`
 /** The app icons: the truck carrying the 2, about 250 × 196, from y = -20: the truck is where Tiny Tarmac's icon has it. */
 export const ICON = truck(`<g transform="translate(-722 -75) scale(.88)">${BORDER}${TWO}</g>`)
+/** The tagline, and again with a narrower outline: the wide one alone leaves see-through specks inside letters like o. */
+const outlined = (text: string) => text + text.replace('stroke-width="14"', 'stroke-width="7"')
 /** The title lockup: road-sign slabs, the truck, and a yellow 2. All but the 2 and the tagline is where Tiny Tarmac's logo has it. */
 export const LOGO = `<svg class="logo-art" viewBox="0 -20 1000 540" role="img" aria-label="Tiny Tarmac 2">
   <g transform="rotate(-3 500 250)">
@@ -31,5 +33,5 @@ export const LOGO = `<svg class="logo-art" viewBox="0 -20 1000 540" role="img" a
     </g>
     <g transform="translate(562 26)">${truck(BOXES)}</g>
     ${TWO}
-    <text x="500" y="488" text-anchor="middle" ${FONT} font-size="45" fill="#fff" stroke="#26272d" stroke-width="14" stroke-linejoin="round" paint-order="stroke">Off the road, onto the dust.</text>
+    ${outlined(`<text x="500" y="488" text-anchor="middle" ${FONT} font-size="45" fill="#fff" stroke="#26272d" stroke-width="14" stroke-linejoin="round" paint-order="stroke">Off the road, onto the dust.</text>`)}
   </g></svg>`
